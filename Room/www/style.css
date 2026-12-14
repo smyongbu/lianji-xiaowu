@@ -1,0 +1,154 @@
+@font-face {
+  font-family: "Source Han";
+  src: url("/font.otf") format("opentype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Han";
+  src: url("/medium.otf") format("opentype");
+  font-weight: 500;
+  font-display: swap;
+}
+:root {
+  font: 14px/1.5 "Source Han", sans-serif;
+  font-synthesis-weight: none;
+  color: #173733;
+  background: #edf2f0;
+  --green: #086558;
+  --muted: #586e69;
+  --border: #dae5e1;
+  --pad: 18px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p, ul, dl, dd { margin: 0; }
+body {
+  width: min(448px, 100%);
+  margin: clamp(0px, calc((100dvh - 530px) / 2), 72px) auto 0;
+  border: 1px solid #cfddd8;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 7px 25px #244b3a0b;
+}
+h1, h2, h3, strong, label { font-weight: 500; }
+h1 { font-size: 17px; margin-right: auto; }
+h2, h3, label { font-size: 14px; }
+p { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+header, footer, .row, li, #service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+header { padding: 10px var(--pad); border-bottom: 1px solid var(--border); }
+.logo {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: var(--green);
+  border-radius: 7px;
+}
+.logo::before, .logo::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #baf4d6;
+  border-radius: 4px;
+  transform: translate(-3px, 2px);
+}
+.logo::after { border-color: white; transform: translate(3px, -2px); }
+main { padding: 0 var(--pad); }
+footer {
+  padding: 4px var(--pad);
+  background: #f7faf9;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+}
+#service { font-size: 12px; color: var(--muted); gap: 7px; }
+#service::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #849691; }
+#service.on::before { background: #15835d; }
+button, input { font: inherit; color: inherit; border: 1px solid transparent; border-radius: 6px; }
+button { font-size: 13px; font-weight: 500; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+button:disabled { opacity: .5; cursor: default; }
+button:active:enabled { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.primary { background: var(--green); color: white; }
+.primary:hover:enabled { background: #034c42; }
+.secondary { border-color: #abc8bf; background: white; color: var(--green); }
+.secondary:hover:enabled { background: #eff8f4; border-color: var(--green); }
+.plain { padding: 5px 0; color: var(--green); font-weight: 400; background: transparent; }
+.plain:hover:enabled { text-decoration: underline; }
+#exit { font-size: 12px; color: var(--muted); }
+.host { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.host p { margin-top: 3px; }
+#no-address { color: #98401a; margin-top: 8px; }
+#join-form { padding-top: 10px; }
+.field { margin-top: 5px; }
+input { width: 100%; min-width: 0; padding: 6px 9px; border-color: #b7ccc4; font-size: 13px; }
+input::placeholder { color: #687d77; }
+#join, #create { min-width: 100px; min-height: 35px; }
+.note { font-size: 12px; margin: 12px 0 15px; }
+.alert { padding: 8px 10px; background: #fff4eb; color: #8a3616; margin: 12px 0; border-radius: 6px; white-space: pre-wrap; }
+.center { text-align: center; padding: 24px 0; }
+.center p { margin-top: 6px; }
+.center button { margin-top: 15px; }
+.pulse { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--green); margin: 0 auto 9px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+#code { display: block; font-size: 25px; letter-spacing: .12em; margin-top: 8px; color: var(--green); user-select: all; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 14px 0 10px; }
+.address-part { flex: 1; min-width: 0; }
+#host-address { margin-top: 2px; overflow-wrap: anywhere; user-select: all; color: var(--green); }
+.share p { flex-basis: 100%; }
+.stats { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 6px; background: #eff7f4; padding: 9px 11px; border-radius: 6px; }
+dt, .room-foot p, .share p, .members p { font-size: 12px; color: var(--muted); }
+dd { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; user-select: all; }
+.members { padding: 12px 0; }
+#requests { border-bottom: 1px solid var(--border); }
+.members p { margin-top: 3px; }
+ul { list-style: none; padding: 0; overflow-y: auto; max-height: clamp(64px, 100dvh - 350px, 120px); }
+#requests:not([hidden]) + .members ul { max-height: clamp(32px, 100dvh - 458px, 90px); }
+@media (max-height: 515px) {
+  .members { padding: 8px 0; }
+  .share { padding-top: 9px; }
+  .room-foot { padding: 7px 0; }
+}
+li { padding: 4px 0; font-size: 13px; }
+li + li { border-top: 1px solid var(--border); }
+li strong { font-size: 16px; letter-spacing: .1em; margin-right: auto; }
+li button { padding: 4px 10px; }
+li span { color: var(--muted); font-size: 12px; }
+.room-foot { border-top: 1px solid var(--border); padding: 10px 0; }
+#feedback:not(:empty) { padding: 8px 0; font-size: 13px; color: var(--green); }
+dialog {
+  border: 1px solid var(--border);
+  color: inherit;
+  padding: 18px;
+  border-radius: 10px;
+  width: min(390px, 95%);
+  max-height: 92dvh;
+  overflow: auto;
+}
+dialog::backdrop { background: #132f2a50; }
+dialog h2 { font-size: 16px; }
+dialog h3 { margin-top: 12px; }
+dialog p { margin-top: 4px; }
+dialog .row, #guide form { margin-top: 15px; justify-content: flex-end; text-align: right; }
+@media (max-width: 480px), (max-height: 440px) {
+  body { margin-block: 0; }
+}
+@media (max-width: 480px) {
+  :root { --pad: 14px; background: white; }
+  body { width: 100%; border: 0; box-shadow: none; }
+  footer { border-radius: 0; }
+}
+@media (max-width: 360px) {
+  :root { --pad: 10px; }
+  #join, #create { min-width: 90px; padding-inline: 8px; }
+  .field { gap: 7px; }
+  .stats { padding: 8px 6px; }
+  dd { font-size: 12px; }
+}

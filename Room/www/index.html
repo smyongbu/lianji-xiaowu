@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="bridge-token" content="__BRIDGE_TOKEN__">
+  <title>局域网联机 · WGL2Bridge</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/web.js"></script>
+</head>
+<body>
+  <header>
+    <span class="logo" aria-hidden="true"></span>
+    <h1 id="title">局域网联机</h1>
+    <button class="plain" id="help">使用帮助</button>
+  </header>
+
+  <main>
+    <p id="offline" class="alert" hidden role="alert"></p>
+    <p id="error" class="alert" hidden role="alert"></p>
+
+    <div id="home" hidden>
+      <section class="host">
+        <div class="row">
+          <div>
+            <h2>我来建房</h2>
+            <p>创建后把 IPv6 发给朋友</p>
+          </div>
+          <button id="create" class="primary" disabled>创建局域网</button>
+        </div>
+        <p id="no-address" hidden>未检测到公网 IPv6，请检查本机网络。</p>
+      </section>
+      <form id="join-form">
+        <div class="row">
+          <label for="address">加入朋友的局域网</label>
+          <button class="plain" id="paste" type="button">粘贴</button>
+        </div>
+        <div class="row field">
+          <input id="address" name="address" type="text" autocomplete="off"
+            placeholder="输入房主的 IPv6 地址" spellcheck="false" maxlength="80" required>
+          <button id="join" class="secondary" type="submit" disabled>加入局域网</button>
+        </div>
+      </form>
+      <p class="note">联机需授权启用虚拟网卡，建房期间临时放行 TCP 41891。</p>
+    </div>
+
+    <section id="progress" class="surface center">
+      <div class="pulse" aria-hidden="true"></div>
+      <h2 id="step" role="status">正在读取联机状态</h2>
+      <div id="verify" hidden>
+        <p>把这组核对码发给房主，等对方核对后放行。</p>
+        <strong id="code"></strong>
+      </div>
+      <p id="detail"></p>
+      <button class="secondary" id="cancel" data-action="stop" hidden>取消</button>
+    </section>
+
+    <div id="room" hidden>
+      <section class="surface">
+        <div class="share">
+          <div class="address-part">
+            <h2 id="share-title">房主 IPv6</h2>
+            <div id="host-address" dir="ltr"></div>
+          </div>
+          <button class="primary" id="copy">复制 IPv6</button>
+          <p id="share-hint"></p>
+        </div>
+        <dl class="stats">
+          <div><dt>本机虚拟 IPv4</dt><dd id="ip"></dd></div>
+          <div><dt>发送包数</dt><dd id="sent"></dd></div>
+          <div><dt>接收包数</dt><dd id="received"></dd></div>
+        </dl>
+        <div id="requests" class="members" hidden>
+          <h2>加入请求</h2>
+          <p>先与朋友核对六位数，一致后再允许加入。</p>
+          <ul id="pending"></ul>
+        </div>
+        <div class="members">
+          <h2 id="member-title">在线成员</h2>
+          <ul id="peers"></ul>
+          <p id="empty">等待朋友加入</p>
+        </div>
+      </section>
+      <div class="row room-foot">
+        <p id="room-hint"></p>
+        <button class="secondary" data-action="stop" id="stop">离开局域网</button>
+      </div>
+    </div>
+
+    <section id="closed" class="surface center" hidden>
+      <h2>本地服务已退出</h2>
+      <p>你可以关闭此页面。下次联机时，请重新启动程序。</p>
+    </section>
+    <p id="feedback" role="status"></p>
+  </main>
+
+  <footer>
+    <span id="service" role="status">正在连接本机</span>
+    <button class="plain" id="exit" disabled>退出服务</button>
+  </footer>
+
+  <dialog id="guide" aria-labelledby="help-title">
+    <h2 id="help-title">如何联机</h2>
+    <p>双方都要启动本程序，并使用能互相访问的 IPv6 网络。</p>
+    <h3>房主</h3>
+    <p>创建局域网后，把页面上的 IPv6 发给朋友。请朋友把加入时看到的核对码发给你，对照加入请求后选择「允许」。</p>
+    <h3>加入者</h3>
+    <p>输入房主的 IPv6，点击「加入局域网」。获准后，双方可以打开游戏的局域网模式，或在游戏中输入房主的虚拟 IPv4 直连。</p>
+    <h3>收不到请求</h3>
+    <p>检查房主 IPv6 是否已变更，以及路由器的 IPv6 防火墙是否允许 TCP 41891 入站。游戏能否搜到房间还取决于游戏使用的网卡与防火墙设置。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+  <dialog id="quit" aria-labelledby="quit-title">
+    <h2 id="quit-title">退出本地服务？</h2>
+    <p>当前联机会结束。如果你是房主，房间里的所有人都会断开。</p>
+    <div class="row">
+      <form method="dialog"><button class="secondary" autofocus>取消</button></form>
+      <button class="primary" id="confirm-quit">退出服务</button>
+    </div>
+  </dialog>
+</body>
+</html>
