@@ -30,47 +30,66 @@
     </button>
   </div>
   <button class="secondary" id="reopen" hidden></button>
-  <header>
-    <span class="logo" aria-hidden="true"></span>
-    <h1>局域网联机</h1>
-    <span id="role" role="status" hidden></span>
-    <button class="plain" id="help">使用帮助</button>
-  </header>
-
   <main>
     <p id="offline" class="alert" hidden role="alert"></p>
     <p id="error" class="alert" hidden role="alert"></p>
 
     <div id="home" hidden>
       <section class="host">
-        <div class="row">
-          <div>
-            <h2>当房主</h2>
-            <p>创建后把 IPv6 发给朋友</p>
-          </div>
-          <button id="create" class="primary" disabled>创建局域网</button>
+        <div>
+          <h1>和朋友一起玩</h1>
+          <button id="create" class="primary" disabled>
+            <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M9 3v12M3 9h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            我来开房
+          </button>
         </div>
-        <p id="no-address" hidden>未检测到公网 IPv6，请检查本机网络。</p>
+        <svg class="pads" viewBox="0 0 208 116" aria-hidden="true" focusable="false">
+          <defs>
+            <g id="pad" stroke="#164c46" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+              <path fill="currentColor" d="M28 5Q39 7 50 7T72 5Q89 4 94 24L100 51C104 71 88 76 78 64L66 50H34L22 64C12 76-4 71 0 51L6 24Q11 4 28 5Z"/>
+              <path fill="#0a4e43" opacity=".15" stroke="none" d="M1 53Q4 68 17 59L30 45H70L83 59Q96 68 99 53C103 70 88 76 78 64L66 50H34L22 64C12 76-4 71 1 53"/>
+              <path fill="none" stroke="white" stroke-opacity=".82" stroke-width="4" d="M13 22Q17 11 28 11M34 12l3 .4"/>
+              <path fill="#fff" stroke-width="2.2" d="M20 20h7v6h6v7h-6v6h-7v-6h-6v-7h6z"/>
+              <circle cx="73" cy="33" r="4.1" fill="white" stroke-width="2.2"/>
+              <circle cx="82" cy="24" r="4.1" fill="#ff927f" stroke-width="2.2"/>
+              <path d="M42 25v3m16-3v3" stroke-width="3.6"/>
+              <path fill="none" d="M46 33q4 6 8 0"/>
+              <path d="M37 33h3m20 0h3" stroke="#f78a77" stroke-width="3" opacity=".85"/>
+            </g>
+          </defs>
+          <ellipse cx="105" cy="102" rx="79" ry="6" fill="#cfece1"/>
+          <g fill="none" stroke-linecap="round" stroke-width="3">
+            <path d="M23 46l-9-2m16-7-6-9m18 4 1-8" stroke="#37ad8a"/>
+            <path d="M184 22l4-7m5 14 7-3" stroke="#e5a02f"/>
+          </g>
+          <path fill="#ffcb56" d="M78 4q2 11 12 13-10 2-12 13-2-11-12-13Q76 15 78 4"/>
+          <path fill="#43bc98" d="M195 84q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9"/>
+          <use href="#pad" x="91" y="14" color="#ffce67" transform="rotate(12 141 51)"/>
+          <use href="#pad" x="25" y="34" color="#70dfba" transform="rotate(-11 75 71)"/>
+        </svg>
       </section>
-      <form id="join-form">
-        <div class="row">
-          <label for="address">当成员</label>
-          <button class="plain" id="paste" type="button">粘贴</button>
-        </div>
+      <p class="alert" id="no-address" hidden>暂时开不了房。请检查网络是否支持 IPv6，或查看「联机帮助」。</p>
+      <form id="join-form" novalidate>
+        <label for="address">加入朋友的房间</label>
         <div class="row field">
-          <input id="address" name="address" type="text" autocomplete="off"
-            aria-label="房主 IPv6 地址" placeholder="输入房主的 IPv6 地址" spellcheck="false" maxlength="80" required>
-          <button id="join" class="secondary" type="submit" disabled>加入局域网</button>
+          <div class="address-field">
+            <input id="address" name="address" type="text" autocomplete="off" aria-label="房间地址（IPv6）"
+              placeholder="输入朋友发来的地址" spellcheck="false" maxlength="80" required aria-describedby="address-error">
+            <button class="plain" id="paste" type="button">粘贴</button>
+          </div>
+          <button id="join" class="primary" type="submit" disabled>加入</button>
         </div>
+        <p id="address-error" role="alert" hidden></p>
       </form>
-      <p class="note">联机需授权启用虚拟网卡，建房期间临时放行 TCP 41891。</p>
     </div>
 
     <section id="progress" class="surface center">
       <div class="pulse" aria-hidden="true"></div>
-      <h2 id="step" role="status">正在读取联机状态</h2>
+      <h2 id="step" role="status">正在准备联机</h2>
       <div id="verify" hidden>
-        <p>把这组核对码发给房主，等对方核对后放行。</p>
+        <p>把下面的六位核对码发给房主，等对方同意。</p>
         <strong id="code"></strong>
       </div>
       <p id="detail"></p>
@@ -78,23 +97,29 @@
     </section>
 
     <div id="room" hidden>
+      <header>
+        <span class="logo" aria-hidden="true"></span>
+        <h1 id="room-title">我的房间</h1>
+        <span id="role" role="status"></span>
+        <button class="plain" id="details" aria-controls="stats" aria-expanded="false">联机详情</button>
+      </header>
       <section class="surface">
         <div class="share">
           <div class="address-part">
-            <h2>房主 IPv6</h2>
-            <div id="host-address" dir="ltr"></div>
+            <h2>房间地址</h2>
+            <div id="host-address" dir="ltr" title="房主的 IPv6 地址"></div>
           </div>
-          <button class="primary" id="copy">复制 IPv6</button>
+          <button class="primary" id="copy">复制地址</button>
           <p id="share-hint"></p>
         </div>
-        <dl class="stats">
+        <dl class="stats" id="stats" hidden>
           <div><dt>本机虚拟 IPv4</dt><dd id="ip"></dd></div>
           <div><dt>发送包数</dt><dd id="sent"></dd></div>
           <div><dt>接收包数</dt><dd id="received"></dd></div>
         </dl>
         <div id="requests" class="members" hidden>
           <h2>加入请求</h2>
-          <p>先与朋友核对六位数，一致后再允许加入。</p>
+          <p>核对朋友发来的六位数字，一致才点「允许」。</p>
           <ul id="pending"></ul>
         </div>
         <div class="members">
@@ -105,20 +130,27 @@
       </section>
       <div class="row room-foot">
         <button class="secondary" id="switch-role" disabled></button>
-        <button class="plain" id="stop" disabled>离开局域网</button>
+        <button class="plain" id="stop" disabled>离开房间</button>
       </div>
     </div>
 
     <section id="closed" class="surface center" hidden>
-      <h2>本地服务已退出</h2>
+      <h2>已退出联机</h2>
       <p>你可以关闭此页面。下次联机时，请重新启动程序。</p>
     </section>
     <p id="feedback" role="status"></p>
   </main>
 
   <footer>
-    <span id="service" role="status">正在连接本机</span>
-    <button class="plain" id="exit" disabled>退出服务</button>
+    <span id="service" role="status">正在准备</span>
+    <button class="plain" id="help">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.6"/>
+        <path stroke-linecap="round" d="M6 6.1a2 2 0 1 1 3.3 1.5Q8 8.4 8 9.2M8 11.5v.05"/>
+      </svg>
+      联机帮助
+    </button>
+    <button class="plain" id="exit" title="退出联机服务" disabled>退出</button>
   </footer>
 
   <dialog id="change" aria-labelledby="change-title" aria-describedby="change-effect">
@@ -127,10 +159,10 @@
       <p id="change-effect"></p>
       <div id="destination" hidden>
         <div class="row">
-          <label for="next-address">朋友的 IPv6</label>
+          <label for="next-address">房间地址</label>
           <button class="plain" id="paste-next" type="button">粘贴</button>
         </div>
-        <input id="next-address" placeholder="输入朋友发来的 IPv6 地址" autocomplete="off"
+        <input id="next-address" placeholder="输入朋友发来的地址" autocomplete="off"
           spellcheck="false" maxlength="80" aria-describedby="change-error">
       </div>
       <p id="change-error" role="alert" hidden></p>
@@ -142,24 +174,39 @@
   </dialog>
 
   <dialog id="guide" aria-labelledby="help-title">
-    <h2 id="help-title">如何联机</h2>
-    <p>双方使用同一款软件，需有可互相访问的 IPv6 地址。每台电脑一次可参与一个局域网。</p>
-    <h3>房主</h3>
-    <p>创建局域网后，把页面上的 IPv6 发给朋友。请朋友把加入时看到的核对码发给你，对照加入请求后选择「允许」。</p>
-    <h3>成员</h3>
-    <p>输入房主的 IPv6，点击「加入局域网」。获准后，双方可以打开游戏的局域网模式，或在游戏中输入房主的虚拟 IPv4 直连。</p>
-    <h3>切换身份</h3>
-    <p>房主可选「切换为成员」，输入朋友的 IPv6。成员可选「切换为房主」，另建房间。确认后会先结束原来的联机。</p>
-    <h3>收不到请求</h3>
-    <p>检查房主 IPv6 是否已变更，以及路由器的 IPv6 防火墙是否允许 TCP 41891 入站。游戏能否搜到房间还取决于游戏使用的网卡与防火墙设置。</p>
-    <form method="dialog"><button class="primary">知道了</button></form>
+    <form method="dialog">
+      <h2 id="help-title">联机帮助</h2>
+      <button class="plain" aria-label="关闭帮助" autofocus>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m2.5 2.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </form>
+    <details name="topic">
+      <summary>怎么开房和加入？</summary>
+      <p>大家都打开这个软件。房主点「我来开房」，再点「复制地址」，把地址发给朋友。</p>
+      <p>朋友粘贴地址，点「加入」，把六位核对码发给房主。房主核对一致后点「允许」，就可以一起打开游戏的局域网模式了。</p>
+    </details>
+    <details name="topic">
+      <summary>连不上或找不到房间？</summary>
+      <p>房间地址就是房主的公网 IPv6。双方网络需要支持 IPv6 并且能互相访问。请房主重新复制地址，确认房间仍然开着。</p>
+      <p>游戏里搜不到房间时，如果游戏支持直连，可输入成员列表中标有「房主」的虚拟 IPv4 地址。</p>
+    </details>
+    <details name="topic">
+      <summary>为什么 Windows 会请求授权？</summary>
+      <p>联机需要管理员权限来启用虚拟网卡。开房期间会临时允许 TCP 41891 端口的入站连接，房间关闭后移除这条规则。</p>
+    </details>
+    <details name="topic">
+      <summary>怎么切换房主和成员？</summary>
+      <p>每台电脑一次只能进入一个房间。房主选「加入朋友的房间」会先解散当前房间。成员选「我来开房」会先离开原房间，再创建自己的房间。切换前会请你确认。</p>
+    </details>
   </dialog>
   <dialog id="quit" aria-labelledby="quit-title">
-    <h2 id="quit-title">退出本地服务？</h2>
+    <h2 id="quit-title">退出联机？</h2>
     <p>当前联机会结束。如果你是房主，房间里的所有人都会断开。</p>
     <div class="row">
       <form method="dialog"><button class="secondary" autofocus>取消</button></form>
-      <button class="primary" id="confirm-quit">退出服务</button>
+      <button class="primary" id="confirm-quit">确认退出</button>
     </div>
   </dialog>
 </body>
