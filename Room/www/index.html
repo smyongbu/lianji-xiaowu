@@ -34,7 +34,7 @@
     <label for="scene">模拟测试</label>
     <select id="scene">
       <option value="requests">房主 · 有人申请</option>
-      <option value="home">首页 · 地址已填</option>
+      <option value="home">首页 · 选择身份</option>
       <option value="empty">房主 · 等待加入</option>
       <option value="full">房主 · 16 人满房</option>
       <option value="waiting">成员 · 等待确认</option>
@@ -50,18 +50,8 @@
     <p id="error" class="alert" hidden role="alert"></p>
 
     <div id="home" hidden>
-      <section class="host">
-        <div>
-          <h1>和朋友一起玩</h1>
-          <button id="create" class="primary" disabled>
-            <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M9 3v12M3 9h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            我来开房
-          </button>
-        </div>
-        <svg class="pads" viewBox="0 0 208 116" aria-hidden="true" focusable="false">
-          <defs>
+      <svg width="0" height="0" aria-hidden="true" class="pad-symbol">
+        <defs>
             <g id="pad" stroke="#164c46" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
               <path fill="currentColor" d="M28 5Q39 7 50 7T72 5Q89 4 94 24L100 51C104 71 88 76 78 64L66 50H34L22 64C12 76-4 71 0 51L6 24Q11 4 28 5Z"/>
               <path fill="#0a4e43" opacity=".15" stroke="none" d="M1 53Q4 68 17 59L30 45H70L83 59Q96 68 99 53C103 70 88 76 78 64L66 50H34L22 64C12 76-4 71 1 53"/>
@@ -74,20 +64,39 @@
               <path d="M37 33h3m20 0h3" stroke="#f78a77" stroke-width="3" opacity=".85"/>
             </g>
           </defs>
-          <ellipse cx="105" cy="102" rx="79" ry="6" fill="#cfece1"/>
-          <g fill="none" stroke-linecap="round" stroke-width="3">
-            <path d="M23 46l-9-2m16-7-6-9m18 4 1-8" stroke="#37ad8a"/>
-            <path d="M184 22l4-7m5 14 7-3" stroke="#e5a02f"/>
-          </g>
-          <path fill="#ffcb56" d="M78 4q2 11 12 13-10 2-12 13-2-11-12-13Q76 15 78 4"/>
-          <path fill="#43bc98" d="M195 84q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9"/>
-          <use href="#pad" x="91" y="14" color="#ffce67" transform="rotate(12 141 51)"/>
-          <use href="#pad" x="25" y="34" color="#70dfba" transform="rotate(-11 75 71)"/>
-        </svg>
+      </svg>
+      <section id="choose">
+        <h1>和朋友一起玩</h1>
+        <div class="choices">
+          <button id="create" class="choice" aria-label="我来当房主" disabled>
+            <svg viewBox="0 0 140 106" aria-hidden="true">
+              <ellipse cx="70" cy="95" rx="47" ry="5" fill="#c7eade"/>
+              <g transform="rotate(-8 70 61)">
+                <use href="#pad" x="20" y="23" color="#70dfba"/>
+                <path d="M53 22 49 7l13 7 8-12 8 12 13-7-4 15z" stroke="#775117" fill="#ffcd51" stroke-width="2.6" stroke-linejoin="round"/>
+              </g>
+              <path fill="#25ae87" d="M14 24q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10M124 10l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>
+            </svg>
+            我来当房主
+            <small>创建房间，邀请朋友</small>
+          </button>
+          <button id="choose-join" class="choice" aria-label="加入朋友的房间" disabled>
+            <svg viewBox="0 0 140 106" aria-hidden="true">
+              <ellipse cx="70" cy="95" rx="47" ry="5" fill="#f5e3bb"/>
+              <use href="#pad" x="20" y="23" color="#ffce67" transform="rotate(8 70 61)"/>
+              <path stroke="#db8d28" stroke-width="4" stroke-linecap="round" d="M107 24l5-10m3 17 10-6m-5 16 12-1"/>
+              <path fill="#f7af30" d="M22 6q1 11 12 12-11 1-12 12-1-11-12-12Q21 17 22 6"/>
+            </svg>
+            加入朋友的房间
+            <small>用朋友发来的地址加入</small>
+          </button>
+        </div>
       </section>
       <p class="alert" id="no-address" hidden>暂时开不了房。请检查网络是否支持 IPv6，或查看「联机帮助」。</p>
-      <form id="join-form" novalidate>
-        <label for="address">加入朋友的房间</label>
+      <form id="join-form" novalidate hidden>
+        <button type="button" id="back-home" class="plain">‹ 返回首页</button>
+        <h1>加入朋友的房间</h1>
+        <label for="address">房间地址</label>
         <div class="row field">
           <div class="address-field">
             <input id="address" name="address" type="text" autocomplete="off" aria-label="房间地址（IPv6）"
@@ -201,8 +210,8 @@
     </form>
     <details name="topic">
       <summary>怎么开房和加入？</summary>
-      <p>大家都打开这个软件。房主点「我来开房」，再点「复制地址」，把地址发给朋友。</p>
-      <p>朋友粘贴地址，点「加入」，把六位核对码发给房主。房主核对一致后点「允许」，就可以一起打开游戏的局域网模式了。</p>
+      <p>大家都打开这个软件。房主点「我来当房主」，再点「复制地址」，把地址发给朋友。</p>
+      <p>朋友点「加入朋友的房间」，粘贴地址后点「加入」，把六位核对码发给房主。房主核对一致后点「允许」，就可以一起打开游戏的局域网模式了。</p>
     </details>
     <details name="topic">
       <summary>连不上或找不到房间？</summary>

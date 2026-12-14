@@ -97,21 +97,31 @@ button:active:enabled { transform: translateY(1px); }
 #help { margin-left: auto; display: flex; align-items: center; gap: 5px; }
 #exit { display: flex; align-items: center; gap: 12px; }
 #exit::before { content: ""; height: 12px; border-left: 1px solid #cedbd7; }
-.host {
-  margin-inline: calc(-1 * var(--pad));
-  padding: 10px calc(var(--pad) + 3px);
-  background: #e8f8f1;
-  min-height: 122px;
+.pad-symbol { position: absolute; }
+#choose { padding: 14px 0 18px; text-align: center; }
+#choose h1, #join-form h1 { font-size: 19px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.choice {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  padding: 10px 0 14px;
+  border-radius: 13px;
+  font-size: 16px;
+  min-height: 148px;
+  background: #e7f8f0;
+  border-color: #b8e5d2;
 }
-.host h1 { font-size: 21px; line-height: 1.35; white-space: nowrap; }
-.pads { display: block; width: 47%; max-width: 184px; flex-shrink: 1; min-width: 0; }
-#create, #join { height: 38px; font-size: 14px; }
-#create { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 12px; min-width: 126px; }
-#join-form { padding: 16px 0 19px; }
+.choice svg { width: 104px; margin-bottom: 4px; }
+.choice small { font-size: 12px; font-weight: 400; color: #43695e; margin-top: 3px; }
+#choose-join { background: #fff6df; border-color: #f4dfad; color: #533d20; }
+#choose-join small { color: #775929; }
+#create:hover:enabled { border-color: var(--green); background: #daf5e8; }
+#choose-join:hover:enabled { border-color: #cf912e; background: #fff0cb; }
+#join { height: 38px; font-size: 14px; }
+#join-form { padding: 12px 0 20px; min-height: 220px; }
+#join-form h1 { margin: 12px 0 18px; }
 #join-form label { display: block; font-size: 15px; width: fit-content; }
 .field { margin-top: 8px; }
 input { width: 100%; min-width: 0; padding: 7px 10px; border-color: #afc9c1; font-size: 13px; }
@@ -207,10 +217,10 @@ dialog .row { margin-top: 15px; justify-content: flex-end; text-align: right; }
 }
 @media (max-width: 360px) {
   :root { --pad: 12px; }
-  .host { min-height: 109px; }
-  .host h1 { font-size: 19px; }
+  .choices { gap: 8px; }
+  .choice { font-size: 15px; }
+  .choice small { font-size: 11px; }
   #join { min-width: 62px; }
-  #create { min-width: 114px; }
   #paste { padding-inline: 8px; }
   #address { padding-inline: 7px; font-size: 12px; }
   header { gap: 7px; }

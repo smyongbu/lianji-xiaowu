@@ -56,7 +56,7 @@ function setOnline(active) {
 
 function controls() {
   const locked = !online || !!pendingAction || stopped;
-  for (const node of document.querySelectorAll('[data-action], #exit, #join, #address, #paste, #switch-role, #stop, #confirm-change')) {
+  for (const node of document.querySelectorAll('[data-action], #exit, #choose-join, #join, #address, #paste, #switch-role, #stop, #confirm-change')) {
     node.disabled = locked;
   }
   byId('create').disabled = locked || !state?.address;
@@ -137,6 +137,7 @@ function render(data) {
     setText('feedback', '');
     window.scrollTo(0, 0);
   }
+  if (!state || data.phase === 'idle' && state.phase !== 'idle') showJoinForm(false);
   state = data;
   setOnline(true);
   if (data.phase === 'idle' || data.phase === 'error') {
@@ -209,7 +210,7 @@ function setupDemo() {
   };
   scene.onchange = reset;
   byId('demo-reset').onclick = reset;
-  loadScene('requests');
+  loadScene('home');
 
   return command => {
     switch (command?.action) {
@@ -381,6 +382,25 @@ byId('change-form').addEventListener('submit', event => {
   }
   changeDialog.close();
   void act(action, fields, state);
+});
+
+function showJoinForm(open) {
+  byId('choose').hidden = open;
+  byId('join-form').hidden = !open;
+  setAddressError('');
+}
+
+byId('choose-join').addEventListener('click', () => {
+  showJoinForm(true);
+  byId('address').focus();
+  byId('address').select();
+});
+byId('back-home').addEventListener('click', () => {
+  showJoinForm(false);
+  byId('choose-join').focus();
+});
+byId('join-form').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing) byId('back-home').click();
 });
 
 function setAddressError(message) {
