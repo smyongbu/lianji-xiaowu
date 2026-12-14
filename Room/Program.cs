@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,8 +18,6 @@ internal static class Program
         ["/font.otf"] = ("SourceHanSansSC-Regular.otf", "font/otf")
     };
 
-    private static void OpenBrowser() => Process.Start(new ProcessStartInfo(Origin + "/") { UseShellExecute = true });
-
     private static async Task Main(string[] args)
     {
         try
@@ -31,16 +28,21 @@ internal static class Program
                 return;
             }
             if (args.Contains("--worker")) return;
+            if (args.Contains("--desktop-dev"))
+            {
+                await DesktopWindow.Show("http://127.0.0.1:17895/");
+                return;
+            }
             using var server = new HttpListener();
             server.Prefixes.Add(Origin + "/");
             try { server.Start(); }
             catch (HttpListenerException e) when (e.ErrorCode is 183 or 32)
             {
-                if (!args.Contains("--no-browser")) OpenBrowser();
+                if (!args.Contains("--no-browser")) await DesktopWindow.Show(Origin + "/");
                 return;
             }
             var controller = new Controller();
-            if (!args.Contains("--no-browser")) OpenBrowser();
+            if (!args.Contains("--no-browser")) _ = DesktopWindow.Show(Origin + "/");
             try
             {
                 while (server.IsListening)
