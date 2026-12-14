@@ -146,10 +146,6 @@
       </div>
     </div>
 
-    <section id="closed" class="surface center" hidden>
-      <h2>已退出联机</h2>
-      <p>你可以关闭此页面。下次联机时，请重新启动程序。</p>
-    </section>
     <p id="feedback" role="status"></p>
   </main>
 
@@ -162,7 +158,6 @@
       </svg>
       联机帮助
     </button>
-    <button class="plain" id="exit" title="退出联机服务" disabled>退出</button>
   </footer>
 
   <dialog id="change" aria-labelledby="change-title" aria-describedby="change-effect">
@@ -212,14 +207,6 @@
       <summary>怎么切换房主和成员？</summary>
       <p>每台电脑一次只能进入一个房间。房主选「加入朋友的房间」会先解散当前房间。成员选「我来开房」会先离开原房间，再创建自己的房间。切换前会请你确认。</p>
     </details>
-  </dialog>
-  <dialog id="quit" aria-labelledby="quit-title">
-    <h2 id="quit-title">退出联机？</h2>
-    <p>当前联机会结束。如果你是房主，房间里的所有人都会断开。</p>
-    <div class="row">
-      <form method="dialog"><button class="secondary" autofocus>取消</button></form>
-      <button class="primary" id="confirm-quit">确认退出</button>
-    </div>
   </dialog>
 </div>
 <div class="preview-tools" hidden>

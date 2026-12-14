@@ -3,14 +3,13 @@
 const byId = id => document.getElementById(id);
 const token = document.querySelector('meta[name="bridge-token"]').content;
 const changeDialog = byId('change');
-const panels = ['home', 'progress', 'room', 'closed'];
+const panels = ['home', 'progress', 'room'];
 const steps = { starting: '正在准备联机', joining: '正在联系房主', waiting: '等待房主确认' };
 const numberFormat = new Intl.NumberFormat('zh-CN');
 const permissionHint = '如果 Windows 提示授权，请核对程序名称后再确认。';
 let state = null;
 let online = false;
 let pendingAction = '';
-let stopped = false;
 let pollTimer;
 let feedbackTimer;
 let generation = 0;
@@ -41,22 +40,21 @@ function setOnline(active) {
   online = active;
   byId('service').classList.toggle('on', active);
   let status = '准备就绪';
-  if (stopped) status = '已退出';
-  else if (!active) status = '连接中断';
+  if (!active) status = '连接中断';
   else if (state.phase === 'hosting') status = '房间已开启';
   else if (state.phase === 'joined') status = '已加入房间';
   else if (steps[state.phase]) status = '连接中';
   else if (!state.address) status = '请检查网络';
   setText('service', status);
-  byId('offline').hidden = active || stopped;
-  if (!active && !stopped) {
+  byId('offline').hidden = active;
+  if (!active) {
     setText('offline', '暂时无法读取状态，正在重试。若已重新启动服务，请刷新此页。');
   }
 }
 
 function controls() {
-  const locked = !online || !!pendingAction || stopped;
-  for (const node of document.querySelectorAll('[data-action], #exit, #choose-join, #join, #address, #paste, #switch-role, #stop, #confirm-change')) {
+  const locked = !online || !!pendingAction;
+  for (const node of document.querySelectorAll('[data-action], #choose-join, #join, #address, #paste, #switch-role, #stop, #confirm-change')) {
     node.disabled = locked;
   }
   byId('create').disabled = locked || !state?.address;
@@ -195,7 +193,6 @@ function setupDemo() {
   }
 
   function reset() {
-    stopped = false;
     state = null;
     loadScene(scene.value);
     render(room);
@@ -221,7 +218,6 @@ function setupDemo() {
         room.peers = room.peers.filter(person => person.id !== command.id);
         if (command.action === 'allow') room.peers.push({ ip: ip(command.id) });
         break;
-      case 'quit': break;
       case undefined:
         if (room.peers.length) {
           room.sent += 7;
@@ -255,7 +251,6 @@ async function request(body) {
     if (typeof AbortSignal.timeout === 'function') options.signal = AbortSignal.timeout(9000);
   }
   const result = await fetch(body ? '/api/action' : '/api/status', options);
-  if (body?.action === 'quit' && result.ok) return;
   const data = await result.json();
   if (!result.ok || data.error) throw new Error(data.error || '请求失败，请刷新页面重试。');
   return data;
@@ -263,7 +258,7 @@ async function request(body) {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!stopped && !pendingAction) pollTimer = setTimeout(poll, 1200);
+  if (!pendingAction) pollTimer = setTimeout(poll, 1200);
 }
 
 async function poll() {
@@ -282,7 +277,7 @@ async function poll() {
 }
 
 async function act(action, fields = {}, previousRoom = null) {
-  if (pendingAction || stopped || !online) return;
+  if (pendingAction || !online) return;
   clearTimeout(pollTimer);
   generation++;
   pendingAction = action;
@@ -310,16 +305,9 @@ async function act(action, fields = {}, previousRoom = null) {
       showPanel('progress');
     }
     const data = await request({ action, ...fields });
-    if (action === 'quit') {
-      stopped = true;
-      byId('demo-accept').hidden = true;
-      setOnline(false);
-      showPanel('closed');
-    } else {
-      render(data);
-      if (action === 'allow') toast('已同意，等朋友连上就可以玩了。');
-      if (action === 'deny') toast('已拒绝加入请求。');
-    }
+    render(data);
+    if (action === 'allow') toast('已同意，等朋友连上就可以玩了。');
+    if (action === 'deny') toast('已拒绝加入请求。');
   } catch (error) {
     if (previousRoom) {
       try { render(await request()); }
@@ -465,11 +453,6 @@ byId('copy').addEventListener('click', async () => {
   }
 });
 byId('help').addEventListener('click', () => byId('guide').showModal());
-byId('exit').addEventListener('click', () => byId('quit').showModal());
-byId('confirm-quit').addEventListener('click', () => {
-  byId('quit').close();
-  void act('quit');
-});
 void poll();
 
 // Only the browser needs a window frame. Its controls never issue room commands.

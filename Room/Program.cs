@@ -42,13 +42,21 @@ internal static class Program
                 return;
             }
             var controller = new Controller();
-            if (!args.Contains("--no-browser")) _ = DesktopWindow.Show(Origin + "/");
+            Task? window = args.Contains("--no-browser") ? null : DesktopWindow.Show(Origin + "/");
             try
             {
                 while (server.IsListening)
                 {
-                    var context = await server.GetContextAsync();
-                    _ = Serve(context, controller, server);
+                    var incoming = server.GetContextAsync();
+                    if (window != null && await Task.WhenAny(window, incoming) == window)
+                    {
+                        // Closing the owning desktop window ends the listener and releases the room below.
+                        server.Stop();
+                        try { await incoming; }
+                        catch (HttpListenerException) when (!server.IsListening) { }
+                        break;
+                    }
+                    _ = Serve(await incoming, controller, server);
                 }
             }
             catch (Exception) when (!server.IsListening) { }
