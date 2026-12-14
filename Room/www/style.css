@@ -305,3 +305,33 @@ body:has(#reopen:not([hidden])) > :not(#reopen) { display: none; }
 }
 /* Windows supplies the outer frame and title bar. */
 html.desktop { background: white; }
+#demo-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px var(--pad);
+  background: #fff4d9;
+  color: #754806;
+  border-bottom: 1px solid #f2deac;
+}
+#demo-tools, #demo-tools > *, #try-demo { font-size: 12px; }
+#demo-tools select {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  padding: 4px;
+  border: 1px solid #d6c297;
+  border-radius: 5px;
+  color: #56370b;
+  background: white;
+}
+#demo-tools button, #demo-tools a { color: inherit; }
+#try-demo { color: var(--green); margin-left: auto; }
+#try-demo:not([hidden]) + #help { margin-left: 0; }
+#demo-tools a, #try-demo { text-decoration: none; }
+#demo-tools a:hover, #try-demo:hover { text-decoration: underline; }
+@media (max-width: 380px) {
+  #demo-tools, footer { gap: 6px; }
+  #demo-tools { padding-inline: 7px; }
+  #exit { gap: 6px; }
+}

@@ -158,7 +158,93 @@ function render(data) {
   controls();
 }
 
+// The preview uses the same renderer and actions, but never contacts the room API in demo mode.
+function setupDemo() {
+  const own = '2001:db8:21:7::1';
+  const friend = '2001:db8:21:7::8';
+  const ip = number => '10.252.56.' + number;
+  const scene = byId('scene');
+  let room;
+
+  function loadScene(name, address = friend) {
+    scene.value = name;
+    room = { phase: 'idle', address: own, ip: '', peers: [], sent: 0, received: 0 };
+    if (['requests', 'empty', 'full', 'member'].includes(name)) {
+      const member = name === 'member';
+      const self = member ? 3 : 1;
+      room.phase = member ? 'joined' : 'hosting';
+      room.ip = ip(self);
+      if (member) room.address = address;
+      const count = name === 'full' ? 16 : name === 'empty' ? 1 : 4;
+      for (let n = 1; n <= count; n++) {
+        if (n !== self) room.peers.push({ ip: ip(n) });
+      }
+      if (name === 'requests') {
+        room.peers.push({ id: '5', pending: true, code: '061842' },
+                        { id: '6', pending: true, code: '735290' });
+      }
+      if (count > 1) Object.assign(room, { sent: 12854, received: 9361 });
+    } else if (name === 'waiting') {
+      Object.assign(room, { phase: 'waiting', address, code: '028179' });
+    } else if (name === 'error') {
+      Object.assign(room, { phase: 'error', message: '没能连上房主。请确认房间还开着，再试一次。' });
+    } else if (name === 'offline') room.address = '';
+    byId('address').value = friend;
+    byId('next-address').value = friend;
+  }
+
+  function reset() {
+    stopped = false;
+    state = null;
+    loadScene(scene.value);
+    render(room);
+    schedulePoll();
+  }
+
+  byId('demo-tools').hidden = false;
+  byId('demo-accept').hidden = false;
+  byId('demo-accept').onclick = () => {
+    loadScene('member', room.address);
+    render(room);
+  };
+  scene.onchange = reset;
+  byId('demo-reset').onclick = reset;
+  loadScene('requests');
+
+  return command => {
+    switch (command?.action) {
+      case 'create': loadScene('requests'); break;
+      case 'stop': loadScene('home'); break;
+      case 'join': loadScene('waiting', command.address); break;
+      case 'allow':
+      case 'deny':
+        room.peers = room.peers.filter(person => person.id !== command.id);
+        if (command.action === 'allow') room.peers.push({ ip: ip(command.id) });
+        break;
+      case 'quit': break;
+      case undefined:
+        if (room.peers.length) {
+          room.sent += 7;
+          room.received += 4;
+        }
+        break;
+      default: throw new Error('模拟模式暂不支持此操作。');
+    }
+    return room;
+  };
+}
+
+const preview = !window.chrome?.webview && location.port === '17895';
+const demoRequest = preview && location.hash === '#demo' ? setupDemo() : null;
+if (preview) {
+  byId('try-demo').hidden = !!demoRequest;
+  window.addEventListener('hashchange', () => {
+    if ((location.hash === '#demo') !== !!demoRequest) location.reload();
+  });
+}
+
 async function request(body) {
+  if (demoRequest) return demoRequest(body);
   const options = { headers: { 'X-Bridge-Token': token }, cache: 'no-store' };
   if (body) {
     options.method = 'POST';
