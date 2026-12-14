@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const token = document.querySelector('meta[name="bridge-token"]').content;
+const changeDialog = byId('change');
 const panels = ['home', 'progress', 'room', 'closed'];
 const steps = { starting: '正在启用虚拟网卡', joining: '正在联系房主', waiting: '等待房主确认' };
 const numberFormat = new Intl.NumberFormat('zh-CN');
@@ -16,6 +17,7 @@ let lastMembers = '';
 
 function showPanel(id) {
   for (const panel of panels) byId(panel).hidden = panel !== id;
+  byId('role').hidden = id !== 'room';
 }
 
 function setText(id, text) {
@@ -46,7 +48,7 @@ function setOnline(active) {
 
 function controls() {
   const locked = !online || !!pendingAction || stopped;
-  for (const node of document.querySelectorAll('[data-action], #exit, #join, #address, #paste')) {
+  for (const node of document.querySelectorAll('[data-action], #exit, #join, #address, #paste, #switch-role, #stop, #confirm-change')) {
     node.disabled = locked;
   }
   byId('create').disabled = locked || !state?.address;
@@ -91,7 +93,8 @@ function renderMembers(data) {
 
 function renderRoom(data) {
   const hosting = data.phase === 'hosting';
-  setText('title', hosting ? '我的局域网' : '已加入局域网');
+  setText('role', hosting ? '我是房主' : '我是成员');
+  setText('switch-role', hosting ? '切换为成员' : '切换为房主');
   setText('host-address', data.address);
   byId('copy').hidden = !hosting;
   setText('share-hint', hosting ? '把地址发给朋友，收到申请后核对六位数。' : '现在可以打开游戏，进入局域网模式。');
@@ -99,12 +102,16 @@ function renderRoom(data) {
   setText('sent', numberFormat.format(data.sent));
   setText('received', numberFormat.format(data.received));
   setText('stop', hosting ? '解散局域网' : '离开局域网');
-  setText('room-hint', data.message || (hosting ? '解散后所有成员都会断开' : '离开后关闭临时网卡'));
   renderMembers(data);
   showPanel('room');
 }
 
+function sameRoom(left, right) {
+  return left.phase === right.phase && left.ip === right.ip && left.address === right.address;
+}
+
 function render(data) {
+  if (changeDialog.open && !sameRoom(state, data)) changeDialog.close();
   if (state?.phase !== data.phase) {
     setError('');
     window.scrollTo(0, 0);
@@ -112,14 +119,12 @@ function render(data) {
   state = data;
   setOnline(true);
   if (data.phase === 'idle' || data.phase === 'error') {
-    setText('title', '局域网联机');
     showPanel('home');
     byId('no-address').hidden = !!data.address;
     if (data.phase === 'error') setError(data.message || '联机失败，请检查网络后重试。');
   } else if (data.phase === 'hosting' || data.phase === 'joined') {
     renderRoom(data);
   } else {
-    setText('title', '局域网联机');
     showPanel('progress');
     byId('cancel').hidden = false;
     byId('verify').hidden = data.phase !== 'waiting';
@@ -166,7 +171,7 @@ async function poll() {
   }
 }
 
-async function act(action, fields = {}) {
+async function act(action, fields = {}, previousRoom = null) {
   if (pendingAction || stopped || !online) return;
   clearTimeout(pollTimer);
   generation++;
@@ -181,11 +186,23 @@ async function act(action, fields = {}) {
     setText('detail', '若 Windows 请求管理员权限，请确认以启用虚拟网卡。');
   }
   try {
+    if (previousRoom) {
+      // Another window can change rooms while the confirmation dialog is open.
+      const current = await request();
+      if (!sameRoom(previousRoom, current)) {
+        render(current);
+        toast('当前房间已变化，请重新选择。');
+        return;
+      }
+      const ended = await request({ action: 'stop' });
+      render(ended);
+      if (action === 'stop' || ended.phase !== 'idle') return;
+      showPanel('progress');
+    }
     const data = await request({ action, ...fields });
     if (action === 'quit') {
       stopped = true;
       setOnline(false);
-      setText('title', '局域网联机');
       showPanel('closed');
     } else {
       render(data);
@@ -193,7 +210,10 @@ async function act(action, fields = {}) {
       if (action === 'deny') toast('已拒绝加入请求。');
     }
   } catch (error) {
-    if (state) render(state);
+    if (previousRoom) {
+      try { render(await request()); }
+      catch { setOnline(false); }
+    } else if (state) render(state);
     setError(error.message === 'Failed to fetch' ? '请求未完成，请检查本地服务。' : error.message);
   } finally {
     pendingAction = '';
@@ -202,11 +222,63 @@ async function act(action, fields = {}) {
   }
 }
 
+// Canonicalize before releasing a working room, including bracketed or expanded IPv6.
+function publicIPv6(raw) {
+  const address = raw.trim().replace(/^\[([^\]]+)\]$/, '$1');
+  if (!/^[23][0-9a-f]{3}:[0-9a-f:.]+$/i.test(address)) return '';
+  try {
+    return new URL('http://[' + address + ']/').hostname.slice(1, -1);
+  } catch {
+    return '';
+  }
+}
+
+function openChange(switchRole) {
+  const host = state.phase === 'hosting';
+  const join = switchRole && host;
+  const heading = switchRole ? byId('switch-role').textContent : byId('stop').textContent;
+  setText('change-title', heading + (join ? '' : '？'));
+  const effect = host ? '确认后会解散当前局域网，所有成员都会断开。' : '你将离开当前局域网，其他人可以继续联机。';
+  const next = join ? '加入新房间还需对方同意。' : '新建房间时会临时放行 TCP 41891。';
+  setText('change-effect', effect + (switchRole ? next : ''));
+  setText('confirm-change', switchRole ? (host ? '解散并申请加入' : '离开并创建') : heading);
+  byId('destination').hidden = !join;
+  byId('next-address').disabled = !join;
+  byId('change-error').hidden = true;
+  byId('change-form').dataset.actionName = switchRole ? (host ? 'join' : 'create') : 'stop';
+  changeDialog.showModal();
+  if (join) byId('next-address').focus();
+}
+
+byId('next-address').addEventListener('input', () => { byId('change-error').hidden = true; });
+byId('switch-role').addEventListener('click', () => openChange(true));
+byId('stop').addEventListener('click', () => openChange(false));
+byId('cancel-change').addEventListener('click', () => changeDialog.close());
+byId('change-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const action = event.currentTarget.dataset.actionName;
+  const fields = {};
+  if (action === 'join') {
+    const address = publicIPv6(byId('next-address').value);
+    if (!address || address === publicIPv6(state.address)) {
+      setText('change-error', address ? '这是你当前房间的地址，请输入朋友的 IPv6。' : '请填写完整的公网 IPv6 地址。');
+      byId('change-error').hidden = false;
+      byId('next-address').focus();
+      return;
+    }
+    fields.address = address;
+    byId('next-address').value = '';
+    byId('address').value = address;
+  }
+  changeDialog.close();
+  void act(action, fields, state);
+});
+
 byId('create').addEventListener('click', () => act('create'));
 byId('join-form').addEventListener('submit', event => {
   event.preventDefault();
-  const address = byId('address').value.trim().replace(/^\[([^\]]+)\]$/, '$1');
-  if (!address.includes(':')) {
+  const address = publicIPv6(byId('address').value);
+  if (!address) {
     setError('请粘贴完整的房主 IPv6 地址。');
     byId('address').focus();
     return;
@@ -219,16 +291,22 @@ document.querySelector('main').addEventListener('click', event => {
   const { action, id } = button.dataset;
   void act(action, id ? { id } : {});
 });
-byId('paste').addEventListener('click', async () => {
-  const input = byId('address');
+async function pasteAddress(input) {
   try {
     input.value = (await navigator.clipboard.readText()).trim();
+    input.dispatchEvent(new Event('input'));
     input.focus();
   } catch {
     input.focus();
-    toast('请在输入框中按 Ctrl + V 粘贴地址。');
+    const message = '请在输入框中按 Ctrl + V 粘贴地址。';
+    if (changeDialog.open) {
+      setText('change-error', message);
+      byId('change-error').hidden = false;
+    } else toast(message);
   }
-});
+}
+byId('paste').addEventListener('click', () => pasteAddress(byId('address')));
+byId('paste-next').addEventListener('click', () => pasteAddress(byId('next-address')));
 byId('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(state.address);

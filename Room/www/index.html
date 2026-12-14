@@ -11,7 +11,8 @@
 <body>
   <header>
     <span class="logo" aria-hidden="true"></span>
-    <h1 id="title">局域网联机</h1>
+    <h1>局域网联机</h1>
+    <span id="role" role="status" hidden></span>
     <button class="plain" id="help">使用帮助</button>
   </header>
 
@@ -23,7 +24,7 @@
       <section class="host">
         <div class="row">
           <div>
-            <h2>我来建房</h2>
+            <h2>当房主</h2>
             <p>创建后把 IPv6 发给朋友</p>
           </div>
           <button id="create" class="primary" disabled>创建局域网</button>
@@ -32,12 +33,12 @@
       </section>
       <form id="join-form">
         <div class="row">
-          <label for="address">加入朋友的局域网</label>
+          <label for="address">当成员</label>
           <button class="plain" id="paste" type="button">粘贴</button>
         </div>
         <div class="row field">
           <input id="address" name="address" type="text" autocomplete="off"
-            placeholder="输入房主的 IPv6 地址" spellcheck="false" maxlength="80" required>
+            aria-label="房主 IPv6 地址" placeholder="输入房主的 IPv6 地址" spellcheck="false" maxlength="80" required>
           <button id="join" class="secondary" type="submit" disabled>加入局域网</button>
         </div>
       </form>
@@ -59,7 +60,7 @@
       <section class="surface">
         <div class="share">
           <div class="address-part">
-            <h2 id="share-title">房主 IPv6</h2>
+            <h2>房主 IPv6</h2>
             <div id="host-address" dir="ltr"></div>
           </div>
           <button class="primary" id="copy">复制 IPv6</button>
@@ -82,8 +83,8 @@
         </div>
       </section>
       <div class="row room-foot">
-        <p id="room-hint"></p>
-        <button class="secondary" data-action="stop" id="stop">离开局域网</button>
+        <button class="secondary" id="switch-role" disabled></button>
+        <button class="plain" id="stop" disabled>离开局域网</button>
       </div>
     </div>
 
@@ -99,13 +100,35 @@
     <button class="plain" id="exit" disabled>退出服务</button>
   </footer>
 
+  <dialog id="change" aria-labelledby="change-title" aria-describedby="change-effect">
+    <form id="change-form">
+      <h2 id="change-title"></h2>
+      <p id="change-effect"></p>
+      <div id="destination" hidden>
+        <div class="row">
+          <label for="next-address">朋友的 IPv6</label>
+          <button class="plain" id="paste-next" type="button">粘贴</button>
+        </div>
+        <input id="next-address" placeholder="输入朋友发来的 IPv6 地址" autocomplete="off"
+          spellcheck="false" maxlength="80" aria-describedby="change-error">
+      </div>
+      <p id="change-error" role="alert" hidden></p>
+      <div class="row">
+        <button class="secondary" id="cancel-change" type="button" autofocus>取消</button>
+        <button class="primary" id="confirm-change" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="guide" aria-labelledby="help-title">
     <h2 id="help-title">如何联机</h2>
-    <p>双方都要启动本程序，并使用能互相访问的 IPv6 网络。</p>
+    <p>双方使用同一款软件，需有可互相访问的 IPv6 地址。每台电脑一次可参与一个局域网。</p>
     <h3>房主</h3>
     <p>创建局域网后，把页面上的 IPv6 发给朋友。请朋友把加入时看到的核对码发给你，对照加入请求后选择「允许」。</p>
-    <h3>加入者</h3>
+    <h3>成员</h3>
     <p>输入房主的 IPv6，点击「加入局域网」。获准后，双方可以打开游戏的局域网模式，或在游戏中输入房主的虚拟 IPv4 直连。</p>
+    <h3>切换身份</h3>
+    <p>房主可选「切换为成员」，输入朋友的 IPv6。成员可选「切换为房主」，另建房间。确认后会先结束原来的联机。</p>
     <h3>收不到请求</h3>
     <p>检查房主 IPv6 是否已变更，以及路由器的 IPv6 防火墙是否允许 TCP 41891 入站。游戏能否搜到房间还取决于游戏使用的网卡与防火墙设置。</p>
     <form method="dialog"><button class="primary">知道了</button></form>
