@@ -328,9 +328,73 @@ byId('confirm-quit').addEventListener('click', () => {
 });
 void poll();
 
+// Only the browser needs a window frame. Its controls never issue room commands.
+function setupPreview() {
+  document.documentElement.classList.add('preview');
+  const frame = document.body;
+  const bar = byId('window-bar');
+  const title = byId('window-title');
+  const maximize = byId('maximize');
+  const reopen = byId('reopen');
+  bar.hidden = false;
+
+  function toggleSize() {
+    const full = frame.classList.toggle('maximized');
+    maximize.title = full ? '还原' : '最大化';
+    maximize.setAttribute('aria-label', maximize.title + '预览');
+  }
+  maximize.addEventListener('click', toggleSize);
+  title.addEventListener('dblclick', toggleSize);
+  function hidePreview(minimized) {
+    reopen.textContent = minimized ? '还原 WGL2Bridge' : '重新打开 WGL2Bridge';
+    reopen.classList.toggle('minimized', minimized);
+    reopen.hidden = false;
+    reopen.focus();
+  }
+  byId('minimize').addEventListener('click', () => hidePreview(true));
+  byId('close-preview').addEventListener('click', () => hidePreview(false));
+  reopen.addEventListener('click', () => {
+    reopen.hidden = true;
+    byId('help').focus({ preventScroll: true });
+  });
+
+  // Keep dialogs over the client area, even after the user moves the preview.
+  function alignDialogs() {
+    frame.style.setProperty('--height', frame.offsetHeight + 'px');
+    const rect = frame.getBoundingClientRect();
+    const top = Math.max(0, rect.top + bar.offsetHeight);
+    const bottom = Math.max(0, window.innerHeight - rect.bottom);
+    frame.style.setProperty('--dialog-top', top + 'px');
+    frame.style.setProperty('--dialog-bottom', bottom + 'px');
+    frame.style.setProperty('--dialog-left', Math.max(0, rect.left) + 'px');
+    frame.style.setProperty('--dialog-right', Math.max(0, frame.parentElement.clientWidth - rect.right) + 'px');
+  }
+  new ResizeObserver(alignDialogs).observe(frame);
+  window.addEventListener('resize', alignDialogs);
+  window.addEventListener('scroll', alignDialogs);
+
+  let offsetX, offsetY;
+  title.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary || frame.classList.contains('maximized')) return;
+    const rect = frame.getBoundingClientRect();
+    offsetX = event.clientX - rect.left;
+    offsetY = event.clientY - rect.top;
+    title.setPointerCapture(event.pointerId);
+  });
+  title.addEventListener('pointermove', event => {
+    if (!title.hasPointerCapture(event.pointerId) || !event.buttons) return;
+    frame.style.setProperty('--x', (event.clientX - offsetX) + 'px');
+    frame.style.setProperty('--y', (event.clientY - offsetY) + 'px');
+    frame.classList.add('moved');
+    alignDialogs();
+  });
+}
+
 if (window.chrome?.webview) {
   document.documentElement.classList.add('desktop');
   new ResizeObserver(() => {
     window.chrome.webview.postMessage(Math.ceil(document.body.getBoundingClientRect().height));
   }).observe(document.body);
+} else {
+  setupPreview();
 }

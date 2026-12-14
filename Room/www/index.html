@@ -9,6 +9,27 @@
   <script defer src="/web.js"></script>
 </head>
 <body>
+  <div id="window-bar" hidden>
+    <div id="window-title">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path fill="#454545" d="M7 1h8v8H7zM1 6h5v7H1zm6 4h6v5H7z"/>
+      </svg>
+      <span>WGL2Bridge · 局域网联机</span>
+    </div>
+    <button id="minimize" aria-label="最小化预览" title="最小化">
+      <svg width="12" height="12" aria-hidden="true"><path d="M1 6.5h10"/></svg>
+    </button>
+    <button id="maximize" aria-label="最大化预览" title="最大化">
+      <svg width="12" height="12" aria-hidden="true">
+        <path class="maximize-icon" d="M1.5 1.5h9v9h-9z"/>
+        <path class="restore-icon" d="M3.5 3.5v-2h7v7h-2m-7-5h7v7h-7z"/>
+      </svg>
+    </button>
+    <button id="close-preview" aria-label="关闭预览，保留本地服务" title="关闭预览，保留本地服务">
+      <svg width="12" height="12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"/></svg>
+    </button>
+  </div>
+  <button class="secondary" id="reopen" hidden></button>
   <header>
     <span class="logo" aria-hidden="true"></span>
     <h1>局域网联机</h1>

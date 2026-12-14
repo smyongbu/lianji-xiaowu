@@ -23,14 +23,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, h1, h2, h3, p, ul, dl, dd { margin: 0; }
-body {
-  width: min(448px, 100%);
-  margin: clamp(0px, calc((100dvh - 530px) / 2), 72px) auto 0;
-  border: 1px solid #cfddd8;
-  border-radius: 12px;
-  background: white;
-  box-shadow: 0 7px 25px #244b3a0b;
-}
+body { background: white; }
 h1, h2, h3, strong, label { font-weight: 500; }
 h1 { font-size: 17px; }
 #help { margin-left: auto; }
@@ -74,7 +67,6 @@ footer {
   padding: 4px var(--pad);
   background: #f7faf9;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 12px 12px;
 }
 #service { font-size: 12px; color: var(--muted); gap: 7px; }
 #service::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #849691; }
@@ -118,12 +110,11 @@ dd { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; user-select: al
 .members { padding: 12px 0; }
 #requests { border-bottom: 1px solid var(--border); }
 .members p { margin-top: 3px; }
-ul { list-style: none; padding: 0; overflow-y: auto; max-height: clamp(64px, 100dvh - 350px, 120px); }
-#requests:not([hidden]) + .members ul { max-height: clamp(32px, 100dvh - 458px, 90px); }
+ul { list-style: none; padding: 0; overflow-y: auto; max-height: 108px; }
+#requests:not([hidden]) + .members ul { max-height: 78px; }
 @media (max-height: 515px) {
   .members { padding: 8px 0; }
   .share { padding-top: 9px; }
-  .room-foot { padding: 7px 0; }
 }
 li { padding: 4px 0; font-size: 13px; }
 li + li { border-top: 1px solid var(--border); }
@@ -148,13 +139,8 @@ dialog p { margin-top: 4px; }
 dialog .row, #guide form { margin-top: 15px; justify-content: flex-end; text-align: right; }
 #destination .row { justify-content: space-between; margin: 8px 0 4px; }
 #change-error { color: #98401a; }
-@media (max-width: 480px), (max-height: 440px) {
-  body { margin-block: 0; }
-}
 @media (max-width: 480px) {
-  :root { --pad: 14px; background: white; }
-  body { width: 100%; border: 0; box-shadow: none; }
-  footer { border-radius: 0; }
+  :root { --pad: 14px; }
 }
 @media (max-width: 360px) {
   :root { --pad: 10px; }
@@ -163,15 +149,90 @@ dialog .row, #guide form { margin-top: 15px; justify-content: flex-end; text-ali
   .stats { padding: 8px 6px; }
   dd { font-size: 12px; }
 }
-/* Windows supplies the outer frame and title bar. */
-html.desktop { background: white; }
-.desktop body {
-  width: 100%;
-  margin: 0;
+/* A browser preview supplies the frame that Windows draws around WebView2. */
+.preview body {
+  width: min(450px, 100%);
+  margin: clamp(0px, (100dvh - 510px) / 2, 48px) auto 0;
+  border: 1px solid #b4bdbb;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px #182b2821, 0 2px 6px #182b2812;
+}
+.preview footer { border-radius: 0 0 7px 7px; }
+/* Match the compact desktop client even when the browser viewport is large. */
+@media (min-width: 481px) {
+  .preview body:not(.maximized) { --pad: 14px; }
+}
+.preview body:not(.maximized) .members { padding: 8px 0; }
+.preview body:not(.maximized) .share { padding-top: 9px; }
+#window-bar {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  color: #161616;
+  border-radius: 7px 7px 0 0;
+  overflow: hidden;
+  user-select: none;
+}
+#window-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 12px;
+  touch-action: none;
+}
+#window-title svg { flex: none; }
+#window-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window-bar button {
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 11vw, 46px);
+  padding: 0;
+  background: transparent;
   border: 0;
   border-radius: 0;
-  box-shadow: none;
+  outline-offset: -3px;
+  cursor: default;
 }
-.desktop footer { border-radius: 0; }
-.desktop ul { max-height: 108px; }
-.desktop #requests:not([hidden]) + .members ul { max-height: 78px; }
+#window-bar button svg { fill: none; stroke: currentColor; }
+#window-bar button:hover { background: #e9e9e9; }
+#window-bar #close-preview:hover { background: #c42b1c; color: white; }
+body:not(.maximized) .restore-icon, .maximized .maximize-icon { display: none; }
+.preview body.moved {
+  margin: clamp(0px, var(--y), 100dvh - var(--height)) 0 0 clamp(0px, var(--x), 100% - 450px);
+}
+.preview body.maximized {
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.maximized main { flex: 1; }
+.preview .maximized footer, .maximized #window-bar { border-radius: 0; }
+.preview body:has(#reopen:not([hidden])) {
+  width: 100%;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+body:has(#reopen:not([hidden])) > :not(#reopen) { display: none; }
+#reopen.minimized { position: fixed; bottom: 12px; left: 12px; }
+.preview dialog {
+  inset-block: var(--dialog-top, 0px) var(--dialog-bottom, 0px);
+  inset-inline: var(--dialog-left, 0px) var(--dialog-right, 0px);
+  max-height: min(92dvh, 100dvh - var(--dialog-top, 0px) - var(--dialog-bottom, 0px) - 16px);
+}
+@media (max-width: 480px) {
+  .preview body { margin: 0 auto; }
+}
+/* Windows supplies the outer frame and title bar. */
+html.desktop { background: white; }
