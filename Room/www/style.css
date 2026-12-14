@@ -166,12 +166,32 @@ input::placeholder { color: #687d77; }
 dt, .share p, .members p { font-size: 12px; color: var(--muted); }
 dd { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; user-select: all; }
 .members { padding: 12px 0; }
-#requests { border-bottom: 1px solid var(--border); }
 .members p { margin-top: 3px; }
 ul { list-style: none; padding: 0; overflow-y: auto; max-height: 108px; }
-#requests:not([hidden]) + .members ul { max-height: 78px; }
+#room { container-type: inline-size; }
+.room-layout { display: grid; padding-bottom: 8px; }
+.room-roster { border-top: 1px solid var(--border); }
+.room-roster ul { max-height: 180px; }
+#peers:empty { display: none; }
+@container (min-width: 375px) {
+  .room-layout { grid-template-columns: minmax(0, 1fr) clamp(132px, 35%, 176px); gap: 12px; }
+  .room-roster {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    padding-inline-start: 11px;
+  }
+  .room-info .share {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+  }
+  .room-info .address-part { display: contents; }
+  .room-info #copy { grid-area: 1 / 2; }
+  .room-info #host-address, .room-info .share p { grid-column: 1 / -1; }
+}
+
 @media (max-height: 515px) {
-  .members { padding: 8px 0; }
+  .members { padding-block: 8px; }
   .share { padding-top: 9px; }
 }
 li { padding: 4px 0; font-size: 13px; }
@@ -248,7 +268,7 @@ dialog .row { margin-top: 15px; justify-content: flex-end; text-align: right; }
 @media (min-width: 481px) {
   .preview .app-window:not(.maximized) { --pad: 18px; }
 }
-.preview .app-window:not(.maximized) .members { padding: 8px 0; }
+.preview .app-window:not(.maximized) .members { padding-block: 8px; }
 .preview .app-window:not(.maximized) .share { padding-top: 9px; }
 #window-bar {
   display: flex;

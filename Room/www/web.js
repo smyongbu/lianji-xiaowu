@@ -95,8 +95,7 @@ function renderMembers(data) {
   byId('requests').hidden = data.phase !== 'hosting' || !pending.length;
   byId('pending').replaceChildren(...pending.map(person => makeMember(person, true)));
   byId('peers').replaceChildren(...active.map(person => makeMember(person, false)));
-  byId('empty').hidden = active.length > 0 || pending.length > 0;
-  byId('member-title').hidden = !active.length;
+  byId('empty').hidden = active.length > 0;
   setText('member-title', '一起玩的朋友（' + active.length + '）');
 }
 

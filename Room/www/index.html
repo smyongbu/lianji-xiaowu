@@ -113,27 +113,29 @@
         <span id="role" role="status"></span>
         <button class="plain" id="details" aria-controls="stats" aria-expanded="false">联机详情</button>
       </header>
-      <section class="surface">
-        <div class="share">
-          <div class="address-part">
-            <h2>房间地址</h2>
-            <div id="host-address" dir="ltr" title="房主的 IPv6 地址"></div>
+      <section class="room-layout">
+        <div class="room-info">
+          <div class="share">
+            <div class="address-part">
+              <h2>房间地址</h2>
+              <div id="host-address" dir="ltr" title="房主的 IPv6 地址"></div>
+            </div>
+            <button class="primary" id="copy">复制地址</button>
+            <p id="share-hint"></p>
           </div>
-          <button class="primary" id="copy">复制地址</button>
-          <p id="share-hint"></p>
+          <dl class="stats" id="stats" hidden>
+            <div><dt>本机虚拟 IPv4</dt><dd id="ip"></dd></div>
+            <div><dt>发送包数</dt><dd id="sent"></dd></div>
+            <div><dt>接收包数</dt><dd id="received"></dd></div>
+          </dl>
+          <div id="requests" class="members" hidden>
+            <h2>加入请求</h2>
+            <p>核对朋友发来的六位数字，一致才点「允许」。</p>
+            <ul id="pending"></ul>
+          </div>
         </div>
-        <dl class="stats" id="stats" hidden>
-          <div><dt>本机虚拟 IPv4</dt><dd id="ip"></dd></div>
-          <div><dt>发送包数</dt><dd id="sent"></dd></div>
-          <div><dt>接收包数</dt><dd id="received"></dd></div>
-        </dl>
-        <div id="requests" class="members" hidden>
-          <h2>加入请求</h2>
-          <p>核对朋友发来的六位数字，一致才点「允许」。</p>
-          <ul id="pending"></ul>
-        </div>
-        <div class="members">
-          <h2 id="member-title">在线成员</h2>
+        <div class="members room-roster">
+          <h2 id="member-title">一起玩的朋友</h2>
           <ul id="peers"></ul>
           <p id="empty">等待朋友加入</p>
         </div>
