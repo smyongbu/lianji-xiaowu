@@ -249,3 +249,10 @@ byId('confirm-quit').addEventListener('click', () => {
   void act('quit');
 });
 void poll();
+
+if (window.chrome?.webview) {
+  document.documentElement.classList.add('desktop');
+  new ResizeObserver(() => {
+    window.chrome.webview.postMessage(Math.ceil(document.body.getBoundingClientRect().height));
+  }).observe(document.body);
+}

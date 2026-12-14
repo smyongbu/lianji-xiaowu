@@ -15,8 +15,8 @@ internal static class DesktopWindow
             {
                 Text = "WGL2Bridge · 局域网联机",
                 StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(468, 490),
-                MinimumSize = new Size(350, 390),
+                ClientSize = new Size(448, 370),
+                MinimumSize = new Size(350, 290),
                 AutoScaleMode = AutoScaleMode.Dpi
             };
             var view = new WebView2 { Dock = DockStyle.Fill };
@@ -32,6 +32,21 @@ internal static class DesktopWindow
                         request.Cancel = !Uri.TryCreate(request.Uri, UriKind.Absolute, out var target) ||
                             target.GetLeftPart(UriPartial.Authority) != origin;
                     view.CoreWebView2.NewWindowRequested += (_, request) => request.Handled = true;
+                    view.CoreWebView2.WebMessageReceived += (_, message) =>
+                    {
+                        if (message.Source != view.Source?.AbsoluteUri ||
+                            !int.TryParse(message.WebMessageAsJson, out int height) ||
+                            height < 160 || height > 1200 ||
+                            window.WindowState != FormWindowState.Normal) return;
+
+                        int frame = window.Height - window.ClientSize.Height;
+                        int maximum = Screen.FromControl(window).WorkingArea.Height - frame;
+                        int minimum = Math.Min(window.MinimumSize.Height - frame, maximum);
+                        int pixels = (int)Math.Ceiling(height * window.DeviceDpi / 96.0);
+                        int minimumWidth = Math.Min(Screen.FromControl(window).WorkingArea.Width - (window.Width - window.ClientSize.Width),
+                            (int)Math.Ceiling(448 * window.DeviceDpi / 96.0));
+                        window.ClientSize = new Size(Math.Max(window.ClientSize.Width, minimumWidth), Math.Clamp(pixels, minimum, maximum));
+                    };
                     view.Source = new Uri(address);
                 }
                 catch (Exception error)
