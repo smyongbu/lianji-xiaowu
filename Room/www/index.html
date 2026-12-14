@@ -9,6 +9,7 @@
   <script defer src="/web.js"></script>
 </head>
 <body>
+<div class="app-window">
   <div id="window-bar" hidden>
     <div id="window-title">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -30,21 +31,6 @@
     </button>
   </div>
   <button class="secondary" id="reopen" hidden></button>
-  <aside id="demo-tools" hidden aria-label="模拟测试">
-    <label for="scene">模拟测试</label>
-    <select id="scene">
-      <option value="requests">房主 · 有人申请</option>
-      <option value="home">首页 · 选择身份</option>
-      <option value="empty">房主 · 等待加入</option>
-      <option value="full">房主 · 16 人满房</option>
-      <option value="waiting">成员 · 等待确认</option>
-      <option value="member">成员 · 已加入</option>
-      <option value="error">加入失败</option>
-      <option value="offline">没有 IPv6</option>
-    </select>
-    <button class="plain" id="demo-reset">重置</button>
-    <a href="#">返回真实联机</a>
-  </aside>
   <main>
     <p id="offline" class="alert" hidden role="alert"></p>
     <p id="error" class="alert" hidden role="alert"></p>
@@ -115,7 +101,6 @@
       <div id="verify" hidden>
         <p>把下面的六位核对码发给房主，等对方同意。</p>
         <strong id="code"></strong>
-        <button id="demo-accept" class="primary" hidden>模拟房主同意</button>
       </div>
       <p id="detail"></p>
       <button class="secondary" id="cancel" data-action="stop" hidden>取消</button>
@@ -168,7 +153,6 @@
 
   <footer>
     <span id="service" role="status">正在准备</span>
-    <a href="#demo" id="try-demo" hidden>模拟测试</a>
     <button class="plain" id="help">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
         <circle cx="8" cy="8" r="6.6"/>
@@ -235,5 +219,25 @@
       <button class="primary" id="confirm-quit">确认退出</button>
     </div>
   </dialog>
+</div>
+<div class="preview-tools" hidden>
+  <aside id="demo-tools" hidden aria-label="模拟测试">
+    <label for="scene">模拟测试</label>
+    <select id="scene">
+      <option value="requests">房主 · 有人申请</option>
+      <option value="home">首页 · 选择身份</option>
+      <option value="empty">房主 · 等待加入</option>
+      <option value="full">房主 · 16 人满房</option>
+      <option value="waiting">成员 · 等待确认</option>
+      <option value="member">成员 · 已加入</option>
+      <option value="error">加入失败</option>
+      <option value="offline">没有 IPv6</option>
+    </select>
+    <button class="plain" id="demo-reset">重置</button>
+    <a href="#">返回真实联机</a>
+  <button id="demo-accept" class="primary" hidden>模拟房主同意</button>
+  </aside>
+<a href="#demo" id="try-demo" hidden>模拟测试</a>
+</div>
 </body>
 </html>

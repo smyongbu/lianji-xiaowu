@@ -139,6 +139,7 @@ function render(data) {
   }
   if (!state || data.phase === 'idle' && state.phase !== 'idle') showJoinForm(false);
   state = data;
+  byId('demo-accept').hidden = !demoRequest || data.phase !== 'waiting';
   setOnline(true);
   if (data.phase === 'idle' || data.phase === 'error') {
     showPanel('home');
@@ -203,7 +204,6 @@ function setupDemo() {
   }
 
   byId('demo-tools').hidden = false;
-  byId('demo-accept').hidden = false;
   byId('demo-accept').onclick = () => {
     loadScene('member', room.address);
     render(room);
@@ -238,6 +238,7 @@ function setupDemo() {
 const preview = !window.chrome?.webview && location.port === '17895';
 const demoRequest = preview && location.hash === '#demo' ? setupDemo() : null;
 if (preview) {
+  document.querySelector('.preview-tools').hidden = false;
   byId('try-demo').hidden = !!demoRequest;
   window.addEventListener('hashchange', () => {
     if ((location.hash === '#demo') !== !!demoRequest) location.reload();
@@ -312,6 +313,7 @@ async function act(action, fields = {}, previousRoom = null) {
     const data = await request({ action, ...fields });
     if (action === 'quit') {
       stopped = true;
+      byId('demo-accept').hidden = true;
       setOnline(false);
       showPanel('closed');
     } else {
@@ -474,7 +476,7 @@ void poll();
 // Only the browser needs a window frame. Its controls never issue room commands.
 function setupPreview() {
   document.documentElement.classList.add('preview');
-  const frame = document.body;
+  const frame = document.querySelector('.app-window');
   const bar = byId('window-bar');
   const title = byId('window-title');
   const maximize = byId('maximize');
