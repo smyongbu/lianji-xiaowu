@@ -594,7 +594,12 @@ impl FileTransfers {
         let mut state = self.0.lock();
         let State { jobs, controls, .. } = &mut *state;
         for job in jobs.iter_mut().filter(|j| j.active()) {
-            let wait = if job.phase == Phase::Preparing {
+            // A resumable offer waits while the receiver reads and hashes its saved prefix.
+            let wait = if job.size > 4 * 1024 * 1024 * 1024 && job.expected.is_some()
+                && (job.phase == Phase::Preparing || (!job.incoming && job.phase == Phase::Offered))
+            {
+                4 * 60 * 60
+            } else if job.phase == Phase::Preparing {
                 600
             } else {
                 120

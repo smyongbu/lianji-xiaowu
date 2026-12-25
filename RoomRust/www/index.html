@@ -8,6 +8,7 @@
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/talk.js"></script>
+  <script defer src="/folder-archive.js"></script>
   <script defer src="/web.js"></script>
 </head>
 <body>
@@ -345,6 +346,7 @@
                   <option value="1024">1 GB</option>
                   <option value="2048">2 GB</option>
                   <option value="4096">4 GB</option>
+                  <option value="204800">200 GB</option>
                 </select>
               </label>
               <div class="file-option">
@@ -596,13 +598,17 @@
         <select id="resume-peer"></select>
       </div>
       <input type="file" id="file-input" hidden>
-      <button type="button" class="secondary" id="pick-file">选择文件</button>
+      <input type="file" id="folder-input" webkitdirectory multiple hidden>
+      <div class="row file-pickers">
+        <button type="button" class="secondary" id="pick-file">选择文件</button>
+        <button type="button" class="secondary" id="pick-folder">选择文件夹</button>
+      </div>
       <p id="file-selection" role="status"></p>
       <div id="resume-choice" hidden>
         <label for="resume-record">发送方式</label>
         <select id="resume-record"></select>
       </div>
-      <p id="file-hint">单个文件最大 4 GB，对方接收后开始传输。</p>
+      <p id="file-hint">单个文件或文件夹最大 200 GB。</p>
       <div class="row">
         <button type="button" class="secondary" id="cancel-send">取消</button>
         <button type="submit" class="primary" id="send-file" disabled>发送</button>

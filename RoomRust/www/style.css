@@ -836,7 +836,8 @@ input[type=range]{min-width:0}
 #friend-reset,#reset-peer-permissions{margin-right:auto}
 #resume-target,#resume-choice{margin-top:14px}
 #resume-target select,#resume-choice select{margin-top:6px}
-#pick-file{width:100%;height:66px;border:1px dashed var(--accent-line);border-radius:12px;background:var(--highlight);margin-top:16px;color:var(--deep)}
+.file-pickers{margin-top:16px}
+.file-pickers button{flex:1;min-height:58px;border:1px dashed var(--accent-line);border-radius:12px;background:var(--highlight);color:var(--deep)}
 #file-selection{color:var(--ink)}
 #guide form{margin-bottom:13px}
 #guide details{border-top:1px solid var(--line);padding:12px 0}

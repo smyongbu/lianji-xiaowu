@@ -345,8 +345,12 @@ function makeMember(person, waiting) {
 
 const fileDialog = byId('file-dialog');
 const fileInput = byId('file-input');
+const folderInput = byId('folder-input');
+const pickFolder = byId('pick-folder');
+let selectedFile = null;
+let folderScan = null;
 const pendingFiles = new Map();
-const fileLimit = 4 * 1024 ** 3;
+const fileLimit = 200 * 1024 ** 3;
 const fileBlockSize = 512 * 1024;
 const resumeRecordsKey = 'bridge-room.file-resumes';
 const resumeRecord = byId('resume-record');
@@ -399,7 +403,7 @@ function hex(bytes) {
 async function fileFingerprint(file) {
   const chunks = new Uint8Array(Math.ceil(file.size / fileBlockSize) * 32);
   for (let offset = 0; offset < file.size; offset += fileBlockSize) {
-    if (fileInput.files[0] !== file || !fileDialog.open) return null;
+    if (selectedFile !== file || !fileDialog.open) return null;
     if (offset % (fileBlockSize * 16) === 0)
       setText('file-selection', '正在核对文件内容 ' + Math.floor(offset * 100 / file.size) + '%');
     const bytes = await file.slice(offset, offset + fileBlockSize).arrayBuffer();
@@ -453,17 +457,21 @@ function updateResumeTarget() {
     resumePeer.dataset.options = key;
   }
   byId('pick-file').disabled = !resumePeer.value;
-  byId('send-file').disabled = !resumePeer.value || !originalSelected(fileInput.files[0]);
+  pickFolder.disabled = !resumePeer.value || !!folderScan;
+  byId('send-file').disabled = !!folderScan || !resumePeer.value || !originalSelected(selectedFile);
 }
 
 function originalSelected(file) {
-  return !!file && file.name === resumeTask.name && file.size === resumeTask.size;
+  return !!file && file.size <= fileLimit && file.name === resumeTask.name && file.size === resumeTask.size &&
+    !!file.folder === !!resumeTask.folder;
 }
 
 function openResume(record) {
   if (!online || pendingAction) return;
   resumeTask = record;
-  fileInput.value = '';
+  resetSendSelection();
+  byId('pick-file').hidden = !!record.folder;
+  pickFolder.hidden = !record.folder;
   fileDialog.dataset.resume = 'true';
   byId('resume-choice').hidden = true;
   byId('resume-target').hidden = false;
@@ -471,7 +479,7 @@ function openResume(record) {
   setText('file-title', '继续传输');
   const progress = record.completed ? ' · 上次确认 ' + formatSize(record.completed) : '';
   setText('send-to', record.name + '（' + formatSize(record.size) + '）');
-  setText('file-hint', '上次发给 ' + displayPeer(record.peer) + progress + '。请选择原文件，接收方确认后继续。');
+  setText('file-hint', '上次发给 ' + displayPeer(record.peer) + progress + '。请重新选择原' + (record.folder ? '文件夹' : '文件') + '，接收方确认后继续。');
   setText('file-selection', '');
   setText('send-file', '继续传输');
   updateResumeTarget();
@@ -483,8 +491,12 @@ resumePeer.onchange = updateResumeTarget;
 function openSender(person) {
   if (!online || pendingAction) return;
   resumeTask = null;
+  resetSendSelection();
   byId('resume-target').hidden = true;
+  byId('pick-file').hidden = false;
   byId('pick-file').disabled = false;
+  pickFolder.hidden = false;
+  pickFolder.disabled = false;
   setText('file-title', '发送文件');
   setText('send-file', '发送');
   fileDialog.dataset.peer = person.id;
@@ -492,37 +504,125 @@ function openSender(person) {
   byId('resume-choice').hidden = true;
   resumeRecord.replaceChildren();
   setText('send-to', '发给 ' + displayPeer(peerLabel(person)));
-  fileInput.value = '';
   byId('send-file').disabled = true;
   setText('file-selection', '');
-  setText('file-hint', person.canResumeFiles ? '单个文件最大 4 GB。掉线后可重新选择原文件续传。' : '单个文件最大 4 GB，对方接收后开始传输。');
+  setText('file-hint', '单个文件或文件夹最大 200 GB。文件夹以 TAR 保存，接收后可解包。' +
+    (person.canResumeFiles ? ' 中断后可重新选择原内容续传。' : ''));
   fileDialog.showModal();
 }
 
-byId('pick-file').onclick = () => fileInput.click();
-byId('cancel-send').onclick = () => fileDialog.close();
-fileInput.onchange = () => {
-  const file = fileInput.files[0];
+function resetSendSelection() {
+  folderScan = null;
+  byId('cancel-send').disabled = false;
+  selectedFile = null;
+  fileInput.value = '';
+  folderInput.value = '';
+}
+
+function showSendSelection(file) {
+  selectedFile = file;
   byId('send-file').disabled = !file || file.size > fileLimit;
   setText('file-selection', file ? file.name + ' · ' + formatSize(file.size) : '');
-  if (file?.size > fileLimit) setText('file-selection', '文件超过 4 GB，请重新选择。');
   if (resumeTask) {
-    if (file && !originalSelected(file)) setText('file-selection', '请选择原文件，文件名和大小需要与上次一致。');
+    if (file && !originalSelected(file)) setText('file-selection', '请重新选择原内容，名称和大小需要与上次一致。');
     updateResumeTarget();
-    return;
   }
+  if (file?.size > fileLimit) {
+    byId('send-file').disabled = true;
+    setText('file-selection', '传输总大小超过 200 GB，请重新选择。');
+  }
+  if (resumeTask) return;
   const records = file && fileDialog.dataset.resume === 'true' ? resumeRecords().filter(item =>
-    item.name === file.name && item.size === file.size &&
+    item.name === file.name && item.size === file.size && !!item.folder === !!file.folder &&
     !state?.transfers?.some(job => job.id === item.id && activeFilePhases.includes(job.phase))) : [];
   resumeRecord.replaceChildren(new Option('从头发送', ''), ...records.map(item =>
     new Option('续传 · 上次发给 ' + displayPeer(item.peer), item.key)));
   byId('resume-choice').hidden = !records.length;
+}
+
+function selectFolderArchive(root, entries) {
+  const archive = createFolderArchive(root, entries);
+  archive.folder = true;
+  showSendSelection(archive);
+}
+
+byId('pick-file').onclick = () => fileInput.click();
+byId('cancel-send').onclick = () => fileDialog.close();
+fileDialog.addEventListener('close', resetSendSelection);
+
+fileInput.onchange = () => {
+  const [file] = fileInput.files;
+  fileInput.value = '';
+  if (file) showSendSelection(file);
+};
+
+folderInput.onchange = () => {
+  const entries = [...folderInput.files].map(file => ({ path: file.webkitRelativePath, file }));
+  folderInput.value = '';
+  if (!entries.length) return;
+  try { selectFolderArchive(entries[0].path.split('/')[0], entries); }
+  catch (error) {
+    showSendSelection(null);
+    setText('file-selection', error.message);
+  }
+};
+
+pickFolder.onclick = async () => {
+  if (!window.showDirectoryPicker) {
+    folderInput.click();
+    return;
+  }
+  let handle;
+  try {
+    handle = await window.showDirectoryPicker({ mode: 'read' });
+  } catch (error) {
+    if (error.name === 'SecurityError' || error.name === 'NotSupportedError') folderInput.click();
+    else if (error.name !== 'AbortError') {
+      showSendSelection(null);
+      setText('file-selection', error.message);
+    }
+    return;
+  }
+  if (!fileDialog.open) return;
+  const scan = {};
+  folderScan = scan;
+  pickFolder.disabled = true;
+  byId('pick-file').disabled = true;
+  byId('send-file').disabled = true;
+  setText('file-selection', '正在读取文件夹…');
+  const entries = [];
+  async function readEntries(directory, prefix) {
+    for await (const child of directory.values()) {
+      if (folderScan !== scan || !fileDialog.open) return;
+      const path = prefix + '/' + child.name;
+      if (child.kind === 'directory') {
+        entries.push({ path });
+        await readEntries(child, path);
+      } else entries.push({ path, file: await child.getFile() });
+    }
+  }
+  try {
+    await readEntries(handle, handle.name);
+    if (folderScan === scan && fileDialog.open) selectFolderArchive(handle.name, entries);
+  } catch (error) {
+    if (folderScan === scan && fileDialog.open) {
+      showSendSelection(null);
+      setText('file-selection', error.message);
+    }
+  } finally {
+    if (folderScan === scan) {
+      folderScan = null;
+      pickFolder.disabled = false;
+      byId('pick-file').disabled = false;
+      if (resumeTask && fileDialog.open) updateResumeTarget();
+    }
+  }
 };
 
 byId('send-form').onsubmit = async event => {
   event.preventDefault();
-  const file = fileInput.files[0];
-  if (!file || file.size > fileLimit || !online || pendingAction || byId('send-file').disabled) return;
+  const file = selectedFile;
+  if (!file || file.size > fileLimit || !online || pendingAction || folderScan || byId('send-file').disabled) return;
   const id = crypto.randomUUID().replaceAll('-', '');
   const peerId = resumeTask ? resumePeer.value : fileDialog.dataset.peer;
   const fields = { id, peerId, fileName: file.name, size: file.size };
@@ -533,21 +633,22 @@ byId('send-form').onsubmit = async event => {
     if (!recipient || (resumeTask && !originalSelected(file))) return;
     byId('send-file').disabled = true;
     byId('pick-file').disabled = true;
+    pickFolder.disabled = true;
     resumeRecord.disabled = true;
     resumePeer.disabled = true;
     setText('file-selection', '正在核对文件内容…');
     try {
       chunks = await fileFingerprint(file);
-      if (!chunks || !fileDialog.open || fileInput.files[0] !== file) return;
+      if (!chunks || !fileDialog.open || selectedFile !== file) return;
       const fingerprint = hex(await crypto.subtle.digest('SHA-256', chunks));
-      if (!fileDialog.open || fileInput.files[0] !== file) return;
+      if (!fileDialog.open || selectedFile !== file) return;
       if (previous && previous.fingerprint !== fingerprint)
         throw new Error('文件内容与上次不同，请选择原来的文件。');
       const key = previous?.key || hex(crypto.getRandomValues(new Uint8Array(32)));
       if (!state.peers.some(person => person.id === peerId && person.canResumeFiles)) {
         throw new Error('接收方已离开房间。');
       }
-      storeResume({ key, fingerprint, id, name: file.name, size: file.size, updated: Date.now(),
+      storeResume({ key, fingerprint, id, name: file.name, size: file.size, folder: !!file.folder, updated: Date.now(),
         peer: peerLabel(recipient), nickname: recipient.nickname, peerId, completed: previous?.completed });
       Object.assign(fields, { resumeKey: key, fingerprint });
     } catch (error) {
@@ -556,6 +657,7 @@ byId('send-form').onsubmit = async event => {
     } finally {
       byId('send-file').disabled = false;
       byId('pick-file').disabled = false;
+      pickFolder.disabled = false;
       resumeRecord.disabled = false;
       resumePeer.disabled = false;
       if (resumeTask && fileDialog.open) updateResumeTarget();
@@ -563,7 +665,7 @@ byId('send-form').onsubmit = async event => {
   }
   if (!online || pendingAction || !fileDialog.open) return;
   fileDialog.close();
-  fileInput.value = '';
+  resetSendSelection();
   if (!demoRequest) pendingFiles.set(id, { file, chunks, controller: new AbortController(), started: false });
   if (demoRequest && resumeTask) fields.priorId = resumeTask.id;
   await act('offerFile', fields);
@@ -1313,7 +1415,7 @@ function setupDemo() {
   }
   const demoNames = ['小麦', '阿岚', '南风', '桃子'];
   const demoFilesKey = 'bridge-room.demo.file-settings';
-  let fileSettings = { acceptIncoming: true, maxReceiveMb: 4096, relayOnly: false, saveToDesktop: false };
+  let fileSettings = { acceptIncoming: true, maxReceiveMb: 204800, relayOnly: false, saveToDesktop: false };
   try { Object.assign(fileSettings, JSON.parse(localStorage.getItem(demoFilesKey))); }
   catch { /* Start with defaults when saved demo preferences are unavailable. */ }
   let room;

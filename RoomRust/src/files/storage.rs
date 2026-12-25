@@ -14,6 +14,8 @@ use tempfile::{NamedTempFile, TempPath};
 use unicode_general_category::{get_general_category, GeneralCategory};
 use uuid::Uuid;
 
+const MAX_RECEIVE_MIB: u64 = 200 * 1024;
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Location {
@@ -37,7 +39,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             accept_incoming: true,
-            max_receive_mb: 4096,
+            max_receive_mb: MAX_RECEIVE_MIB,
             relay_only: false,
             location: Location::Documents,
             custom_path: None,
@@ -54,7 +56,7 @@ impl Settings {
         }
         let settings: Self = serde_json::from_value(value).context("文件设置无效。")?;
         ensure!(
-            matches!(settings.max_receive_mb, 100 | 500 | 1024 | 2048 | 4096),
+            matches!(settings.max_receive_mb, 100 | 500 | 1024 | 2048 | 4096 | MAX_RECEIVE_MIB),
             "请选择有效的单文件接收上限。"
         );
         if settings.location == Location::Custom {
@@ -145,7 +147,7 @@ pub(super) fn remembered_folder(hint: &Path) -> Option<PathBuf> {
 }
 
 pub(super) fn validate(name: &str, size: u64) -> Result<()> {
-    ensure!(size <= 4 * 1024 * 1024 * 1024, "单个文件最大 4 GB。");
+    ensure!(size <= MAX_RECEIVE_MIB * 1024 * 1024, "单个传输任务最大 200 GB。");
     ensure!(
         !name.is_empty()
             && name.encode_utf16().count() <= 220

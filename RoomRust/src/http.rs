@@ -125,6 +125,10 @@ async fn asset(State(state): State<Server>, req: Request) -> Response {
             "text/javascript; charset=utf-8",
             include_bytes!("../www/web.js"),
         ),
+        "/folder-archive.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../www/folder-archive.js"),
+        ),
         "/talk.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../www/talk.js"),

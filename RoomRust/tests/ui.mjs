@@ -327,6 +327,22 @@ try {
     await delay(140);
     if(!await evaluate('location.hash==="#demo-"+document.documentElement.dataset.theme')) fail('URL mismatch');
   }
+  active = 'folder-transfer';
+  await scene('requests');
+  await click('.send-to-peer');
+  await runInPage(() => {
+    const file = new File(['folder transfer'], 'sample.txt');
+    Object.defineProperty(file, 'webkitRelativePath', { value: '项目/子目录/sample.txt' });
+    const data = new DataTransfer();
+    data.items.add(file);
+    const input = document.querySelector('#folder-input');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await waitUntil('document.querySelector("#file-selection").textContent.includes("项目.tar") && !document.querySelector("#send-file").disabled');
+  await click('#send-file');
+  await waitUntil('document.querySelector("#file-list").textContent.includes("项目.tar")');
+  console.log('Folder selected and offered as one TAR transfer.');
   active = 'expired-join-request';
   await scene('requests');
   for (const action of ['allow', 'deny']) {

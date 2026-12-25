@@ -3,6 +3,17 @@ use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 use tokio::time::{sleep, timeout};
 
+#[test]
+fn file_offer_accepts_200_gib_at_64_bit_boundary() {
+    let limit = 200u64 * 1024 * 1024 * 1024;
+    let mut offer = Vec::from(limit.to_be_bytes());
+    offer.extend_from_slice(b"folder.tar");
+    assert_eq!(observed_offer(OFFER, &offer), Some(("folder.tar".into(), limit)));
+    offer[..8].copy_from_slice(&(limit + 1).to_be_bytes());
+    assert!(observed_offer(OFFER, &offer).is_none());
+    assert_eq!(Settings::default().max_receive_mb * 1024 * 1024, limit);
+}
+
 fn peer(id: Uuid) -> Value {
     json!({"id":id.simple().to_string(), "ip":"10.252.31.2", "nickname":"小麦",
         "canSendFiles":true, "canResumeFiles":true, "pending":false})
