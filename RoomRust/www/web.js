@@ -1744,15 +1744,17 @@ function syncDesktopTheme(choice, ready = false) {
 }
 
 function desktopTitlebarVisible() {
+  // WebView2 reports independently rounded edges at fractional display scaling.
+  const edgeTolerance = 0.01;
   const bar = byId('window-bar').getBoundingClientRect();
   let previousRight = bar.left;
-  return document.documentElement.classList.contains('desktop') && bar.top === 0 &&
+  return document.documentElement.classList.contains('desktop') && Math.abs(bar.top) <= edgeTolerance &&
     ['window-title', 'theme-picker', 'minimize', 'maximize', 'close-window'].every(id => {
       const node = byId(id);
       const rect = node.getBoundingClientRect();
       const visible = getComputedStyle(node).visibility === 'visible' && rect.width > 0 &&
-        rect.height > 0 && rect.left >= previousRight && rect.right <= bar.right &&
-        rect.top >= bar.top && rect.bottom <= bar.bottom;
+        rect.height > 0 && rect.left >= previousRight - edgeTolerance && rect.right <= bar.right + edgeTolerance &&
+        rect.top >= bar.top - edgeTolerance && rect.bottom <= bar.bottom + edgeTolerance;
       previousRight = rect.right;
       return visible;
     });
