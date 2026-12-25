@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="bridge-token" content="__BRIDGE_TOKEN__">
+  <title>联机小屋</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/talk.js"></script>
+  <script defer src="/web.js"></script>
+</head>
+<body>
+<div class="app-window">
+  <img id="home-sky" alt="" draggable="false">
+  <div id="window-bar">
+    <div id="window-title">
+      <img width="18" height="18" draggable="false" src="/favicon.ico" alt="">
+      <span>联机小屋</span>
+      <span id="window-version">v__BRIDGE_VERSION__</span>
+    </div>
+    <div id="theme-picker" role="group" aria-label="外观主题">
+      <button type="button" data-theme-choice="light" aria-label="亮色模式" title="亮色模式">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.1"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5m0-14.2-1.5 1.5M6.4 17.6l-1.5 1.5"/>
+        </svg>
+      </button>
+      <button type="button" data-theme-choice="dark" aria-label="暗色模式" title="暗色模式">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.9 13.6A9 9 0 0 1 10.4 3.1a9 9 0 1 0 10.5 10.5Z"/>
+        </svg>
+      </button>
+    </div>
+    <button class="caption-control" id="minimize" aria-label="最小化" title="最小化">
+      <svg width="12" height="12" aria-hidden="true"><path d="M1 6.5h10"/></svg>
+    </button>
+    <button class="caption-control" id="maximize" aria-label="最大化" title="最大化">
+      <svg width="12" height="12" aria-hidden="true">
+        <path class="maximize-icon" d="M1.5 1.5h9v9h-9z"/>
+        <path class="restore-icon" d="M3.5 3.5v-2h7v7h-2m-7-5h7v7h-7z"/>
+      </svg>
+    </button>
+    <button class="caption-control" id="close-window" aria-label="关闭" title="关闭预览，保留本地服务">
+      <svg width="12" height="12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"/></svg>
+    </button>
+  </div>
+  <button class="secondary" id="reopen" hidden></button>
+  <main>
+    <p id="offline" class="alert" hidden role="alert"></p>
+    <p id="error" class="alert" hidden role="alert"></p>
+
+    <div id="home" hidden>
+      <section id="choose">
+        <header class="home-brand">
+          <div class="home-title">
+            <img src="/favicon.ico" width="80" height="80" alt="" draggable="false">
+            <h1>联机小屋</h1>
+            <p>和朋友一起玩局域网游戏</p>
+          </div>
+        </header>
+        <form id="nickname-form">
+          <div class="nickname-row">
+            <button type="button" id="avatar-edit" aria-label="更换头像" title="更换头像" aria-haspopup="dialog">
+              <span class="portrait"><svg class="cat" viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="#363354" d="M3 4h4v2h2v1h6V6h2V4h4v7h1v7h-2v2h-3v1H7v-1H4v-2H2v-7h1z"/>
+              <path fill="var(--fur,#fffaf1)" d="M5 6h1v2h2v1h8V8h2V6h1v6h1v5h-2v1h-2v1H8v-1H6v-1H4v-5h1z"/>
+              <path fill="#fc999a" d="M5 9h2v2H5zm12 0h2v2h-2zM5 15h3v1H5zm11 0h3v1h-3z"/>
+              <path fill="#363354" d="M8 12h2v3H8zm6 0h2v3h-2zm-3 3h2v1h-2z"/>
+            </svg></span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <label for="nickname">我的昵称</label>
+            <input id="nickname" type="text" autocomplete="off" placeholder="给自己取个名字"
+              spellcheck="false" maxlength="24" aria-describedby="nickname-status">
+            <button id="save-nickname" class="plain" type="submit" disabled>保存</button>
+            <label for="nickname" class="edit-nickname" title="修改昵称" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1L20 7.5a2.83 2.83 0 0 0-4-4L4.5 15z"/></svg>
+            </label>
+          </div>
+          <p id="nickname-status" role="status"></p>
+        </form>
+        <div class="choices">
+          <button id="create" class="choice" disabled>
+            <svg class="choice-art" viewBox="0 0 106 88" aria-hidden="true" fill="none">
+              <defs>
+                <linearGradient id="pad-body" x2=".22" y2="1">
+                  <stop stop-color="#b2a8ff"/><stop offset=".48" stop-color="#9282fa"/><stop offset="1" stop-color="#7764e6"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="51" cy="76" rx="35" ry="4.5" fill="#d9d5ff"/>
+              <g transform="rotate(-10 51 48)" stroke="#3a3488" stroke-width="2.5" stroke-linejoin="round">
+                <path d="M25 25v-4q0-4 5-4h9q4 0 4 5M60 22q0-5 4-5h9q5 0 5 4v4" fill="#6255ce"/>
+                <path d="M16 41C20 24 23 21 34 21H69C80 21 84 26 88 45L91 62Q94 76 84 76C78 76 72 70 65 61H38C29 72 26 76 19 76Q9 76 11 63Z" fill="#6c57d7"/>
+                <path d="M16 39C19 25 23 21 34 21H69C80 21 84 27 87 42L91 59Q93 71 84 71C78 71 72 64 65 55H38C31 63 26 71 19 71Q9 71 12 57Z" fill="url(#pad-body)"/>
+                <path d="M21 37Q24 25 33 25H63" stroke="#dcd7ff" stroke-width="3" stroke-linecap="round"/>
+                <path d="M28 31h7v7h7v7h-7v7h-7v-7h-7v-7h7Z" fill="#fff" stroke-width="2"/>
+                <g stroke-width="2">
+                  <circle cx="67" cy="44" r="5" fill="#7ef1d6"/>
+                  <circle cx="77" cy="35" r="5" fill="#ffcf71"/>
+                </g>
+                <path d="M49 47h5" stroke-linecap="round"/>
+              </g>
+              <path d="M84 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9" fill="#ffbf41"/>
+              <path d="M12 19v10m-5-5h10" stroke="#9281ef" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="choice-label">创建房间<small>邀请朋友来玩</small></span>
+          </button>
+          <button id="choose-join" class="choice" aria-haspopup="dialog" aria-controls="join-dialog" disabled>
+            <svg class="choice-art" viewBox="0 0 106 88" aria-hidden="true" fill="none">
+              <defs>
+                <linearGradient id="wing" x2=".2" y2="1">
+                  <stop stop-color="#9bf5e5"/><stop offset="1" stop-color="#3bd4b3"/>
+                </linearGradient>
+              </defs>
+              <path d="M4 65C24 84 44 63 30 58 17 54 17 88 47 79" stroke="#43b49f" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 6"/>
+              <g stroke="#14615f" stroke-linejoin="round" stroke-width="2.5">
+                <path d="M12 34Q9 32 14 30L92 10 68 73Q67 76 64 74L44 56 33 67 31 44Z" fill="#2ab99f"/>
+                <path d="M12 34Q9 32 14 30L92 10 31 44Z" fill="url(#wing)"/>
+                <path d="M31 44 92 10 42 51 33 67Z" fill="#efffff"/>
+                <path d="M42 51 92 10 68 73Q67 76 64 74Z" fill="url(#wing)"/>
+                <path d="M52 54L65 67" stroke="#bbffed" stroke-linecap="round" stroke-width="3"/>
+              </g>
+              <path d="M25 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9" fill="#ffbe43"/>
+              <path d="M94 52v10m-5-5h10" stroke="#48c7ad" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="choice-label">加入房间<small>输入朋友的房间地址</small></span>
+          </button>
+          <button class="plain" id="test-access" type="button" aria-haspopup="dialog" aria-controls="access-dialog" disabled>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/>
+            <circle cx="12" cy="14" r="2.1"/>
+          </svg>
+            房主公网测试（可选）
+          </button>
+          <p id="ipv6-status" role="status" hidden>未检测到公网 IPv6。请检查路由器和 Windows 网卡是否启用了 IPv6。</p>
+        </div>
+      </section>
+    </div>
+
+    <section id="progress" class="surface center">
+      <div class="pulse" aria-hidden="true"></div>
+      <h2 id="step" role="status">正在准备联机</h2>
+      <div id="verify" hidden>
+        <p>把下面的六位核对码发给房主，等对方同意。</p>
+        <strong id="code"></strong>
+      </div>
+      <p id="detail"></p>
+      <button class="secondary" id="cancel" data-action="stop" hidden>取消</button>
+    </section>
+
+    <div id="room" hidden>
+      <aside class="sidebar">
+        <div class="profile">
+          <span class="portrait"><svg class="cat" viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="#363354" d="M3 4h4v2h2v1h6V6h2V4h4v7h1v7h-2v2h-3v1H7v-1H4v-2H2v-7h1z"/>
+              <path fill="var(--fur,#fffaf1)" d="M5 6h1v2h2v1h8V8h2V6h1v6h1v5h-2v1h-2v1H8v-1H6v-1H4v-5h1z"/>
+              <path fill="#fc999a" d="M5 9h2v2H5zm12 0h2v2h-2zM5 15h3v1H5zm11 0h3v1h-3z"/>
+              <path fill="#363354" d="M8 12h2v3H8zm6 0h2v3h-2zm-3 3h2v1h-2z"/>
+            </svg></span>
+          <span id="role" role="status" dir="auto"></span>
+          <span id="profile-role" hidden></span>
+        </div>
+        <h1 id="room-title">我的房间</h1>
+        <nav aria-label="房间导航">
+          <button id="members-toggle" aria-controls="overview" aria-current="page">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v1"/></svg>房间成员<span id="request-count" class="count" hidden></span>
+          </button>
+          <button id="chat-toggle" aria-controls="chat-panel" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3zM8 9h8m-8 4h5"/></svg>房间聊天<span id="chat-count" class="count" hidden></span>
+          </button>
+          <button id="files-toggle" aria-controls="files-view">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>文件传输<span id="file-count" class="count" hidden></span>
+          </button>
+          <button id="details" aria-controls="room-settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.5 1.5 13.5 1.5 13.7 4.2 16.4 5.3 18.4 3.5 20.5 5.6 18.7 7.6 19.8 10.3 22.5 10.5 22.5 13.5 19.8 13.7 18.7 16.4 20.5 18.4 18.4 20.5 16.4 18.7 13.7 19.8 13.5 22.5 10.5 22.5 10.3 19.8 7.6 18.7 5.6 20.5 3.5 18.4 5.3 16.4 4.2 13.7 1.5 13.5 1.5 10.5 4.2 10.3 5.3 7.6 3.5 5.6 5.6 3.5 7.6 5.3 10.3 4.2Z"/>
+              <circle cx="12" cy="12" r="3.5"/>
+            </svg>
+            房间设置
+          </button>
+        </nav>
+        <div class="room-foot">
+          <button class="plain" id="switch-role" hidden disabled>我来开房</button>
+        </div>
+      </aside>
+      <div class="workspace" id="talk">
+        <header class="talk-bar">
+          <h2 id="page-title">房间成员</h2>
+          <div class="voice-actions">
+            <label class="noise-option" id="noise-option" hidden title="过滤本机麦克风的低频声和持续底噪">
+              <input type="checkbox" role="switch" id="noise" checked>
+              降噪
+            </label>
+            <button id="deafen" class="talk-tool" aria-pressed="false" aria-label="关闭所有朋友的声音" title="关闭所有朋友的声音" hidden>
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="volume-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="volume-off" d="m16 10 5 5m0-5-5 5"/></svg>
+            </button>
+            <button class="secondary" id="voice-join" disabled>
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2M5 12h2v8H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Zm14 0h-2v8h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2Z"/></svg>
+              <span id="voice-join-label">加入语音</span>
+            </button>
+            <button id="mic-toggle" class="secondary" hidden aria-pressed="false">
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/><path id="mic-slash" d="M3 3l18 18"/></svg>
+              <span id="mic-label">开麦</span>
+            </button>
+            <button id="voice-leave" class="plain" hidden>退出语音</button>
+          </div>
+        </header>
+        <template id="voice-person">
+          <div class="voice-person">
+            <span class="voice-avatar" aria-hidden="true"></span>
+            <div class="voice-name"><bdi></bdi><span class="voice-state"></span></div>
+            <svg viewBox="0 0 104 32" class="waveform" aria-hidden="true" preserveAspectRatio="none"><path/></svg>
+            <button type="button" class="talk-tool adjust-sound" aria-haspopup="dialog">
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="volume-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="volume-off" d="m16 10 5 5m0-5-5 5"/></svg>
+            </button>
+          </div>
+        </template>
+        <p id="talk-notice" role="status" hidden></p>
+        <div id="chat-panel" hidden>
+          <div id="chat-log" role="log" aria-label="聊天消息" tabindex="0"></div>
+          <div id="quick-emoji" role="group" aria-label="常用表情" hidden></div>
+          <p id="chat-readonly" role="status" hidden>房主已限制你发言，仍可查看消息。</p>
+          <form id="chat-form">
+            <button type="button" id="emoji-toggle" class="talk-tool" aria-expanded="false" aria-controls="quick-emoji" aria-label="选择表情" title="表情">
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10v.4M15 10v.4M8.5 14a4 4 0 0 0 7 0"/></svg>
+            </button>
+            <input id="chat-input" maxlength="300" aria-label="发送房间消息" placeholder="和房间里的朋友聊聊" autocomplete="off" disabled>
+            <button type="button" id="chat-clear" class="talk-tool" aria-label="清空本机聊天记录" title="清空本机聊天记录" aria-haspopup="dialog" disabled>
+              <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>
+            </button>
+            <button id="chat-send" class="primary" disabled>发送</button>
+          </form>
+          <aside id="voice-roster" aria-labelledby="voice-heading">
+            <h3 id="voice-heading">通话中 <span id="voice-count"></span></h3>
+            <div id="voice-list" aria-label="通话中的朋友" hidden></div>
+          </aside>
+        </div>
+        <section id="overview" aria-labelledby="page-title">
+          <div class="room-info">
+            <div class="share">
+              <div class="address-part">
+                <h2>房间地址</h2>
+                <div id="host-address" dir="ltr" title="房主的 IPv6 地址和端口"></div>
+              </div>
+              <button class="primary" id="copy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 15a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 1"/></svg>复制地址</button>
+              <p id="share-hint"></p>
+            </div>
+            <div id="requests" class="members" hidden>
+              <h2>加入申请</h2>
+              <p>请先核对六位数字</p>
+              <ul id="pending"></ul>
+            </div>
+          </div>
+          <div class="members room-roster">
+            <h2 id="member-title">在线成员</h2>
+            <ul id="peers"></ul>
+            <p id="empty">等待朋友加入</p>
+          </div>
+        </section>
+        <section id="files-view" hidden aria-labelledby="page-title">
+          <div id="file-empty">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
+            <h3>还没有传输任务</h3>
+            <p id="file-empty-hint">收发文件和续传任务都会显示在这里。</p>
+          </div>
+          <section id="member-transfers" hidden aria-labelledby="member-transfer-title">
+            <h2 id="member-transfer-title">成员互传</h2>
+            <p id="member-transfer-empty">目前没有成员互传任务。</p>
+            <ul id="member-file-list"></ul>
+          </section>
+          <section id="transfers" hidden aria-labelledby="transfer-title">
+            <h2 id="transfer-title">我的传输</h2>
+            <ul id="file-list"></ul>
+          </section>
+        </section>
+        <section id="room-settings" aria-labelledby="page-title" hidden>
+          <div class="settings-tabs" role="tablist" aria-label="设置分类">
+            <button type="button" role="tab" id="general-tab" aria-controls="general-settings" aria-selected="true">常规</button>
+            <button type="button" role="tab" id="files-tab" aria-controls="file-settings" aria-selected="false" tabindex="-1">文件传输</button>
+            <button type="button" role="tab" id="chat-tab" aria-controls="chat-settings" aria-selected="false" tabindex="-1">聊天</button>
+          </div>
+          <p id="settings-error" role="alert"></p>
+          <section id="general-settings" role="tabpanel" aria-labelledby="general-tab">
+            <div id="request-setting" hidden>
+              <label class="setting">接收新申请
+                <input type="checkbox" role="switch" id="accept-requests" aria-describedby="request-hint">
+              </label>
+              <p id="request-hint">仅本次开房生效，关闭后仍可处理已有申请。</p>
+            </div>
+            <div class="display-settings" role="group" aria-labelledby="display-title">
+              <h3 id="display-title">本机显示</h3>
+              <label class="setting">房间地址<input type="checkbox" role="switch" id="show-address" checked></label>
+              <label class="setting">成员 IP<input type="checkbox" role="switch" id="show-member-ip" checked></label>
+            </div>
+            <p id="display-note" role="status"></p>
+            <div class="stats-title">
+              <h3 id="stats-title">联机信息</h3>
+              <span id="online-count"></span>
+              <span id="settings-offline" role="status" hidden>连接中断，正在重试</span>
+            </div>
+            <dl class="stats" id="stats" aria-labelledby="stats-title">
+              <div><dt>本机虚拟 IPv4</dt><dd id="ip"></dd></div>
+              <div><dt>发送包数</dt><dd id="sent"></dd></div>
+              <div><dt>接收包数</dt><dd id="received"></dd></div>
+              <div><dt>我的身份</dt><dd id="my-role"></dd></div>
+              <div><dt>直连文件已发送</dt><dd id="direct-sent"></dd></div>
+              <div><dt>直连文件已接收</dt><dd id="direct-received"></dd></div>
+            </dl>
+          </section>
+          <section id="file-settings" role="tabpanel" aria-labelledby="files-tab" hidden>
+            <div class="room-permissions" role="group" aria-labelledby="file-permissions-title">
+              <div class="permission-heading">
+                <h3 id="file-permissions-title"></h3>
+                <span id="file-permissions-scope"></span>
+              </div>
+              <div class="permission-row">
+                <div>
+                  <label for="allow-member-files">成员互传文件</label>
+                  <p id="member-files-hint">关闭后仍可与房主收发文件。</p>
+                </div>
+                <div class="setting">
+                  <input id="allow-member-files" type="checkbox" role="switch" aria-describedby="member-files-hint">
+                  <span id="member-files-status" hidden></span>
+                </div>
+              </div>
+            </div>
+            <p id="file-settings-unavailable" role="status" hidden></p>
+            <div id="file-options" role="group" aria-labelledby="file-local-title">
+              <div class="row">
+                <h3 id="file-local-title">本机偏好</h3>
+                <p id="file-settings-status">续传沿用原目录</p>
+              </div>
+              <div class="file-option">
+                <div>
+                  <label for="accept-files">接收文件请求</label>
+                  <p id="receive-hint"></p>
+                </div>
+                <input id="accept-files" type="checkbox" role="switch" aria-describedby="receive-hint">
+              </div>
+              <label class="file-option">单文件接收上限
+                <select id="receive-limit">
+                  <option value="100">100 MB</option>
+                  <option value="500">500 MB</option>
+                  <option value="1024">1 GB</option>
+                  <option value="2048">2 GB</option>
+                  <option value="4096">4 GB</option>
+                </select>
+              </label>
+              <div class="file-option">
+                <div>
+                  <label for="receive-location">保存位置</label>
+                  <div class="folder-preview" id="folder-preview">
+                    <button id="open-receive-folder" type="button">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
+                      <span id="receive-path"></span>
+                    </button>
+                    <button type="button" id="edit-folder" class="plain" aria-label="修改保存路径" hidden>修改</button>
+                  </div>
+                </div>
+                <select id="receive-location" aria-describedby="receive-path">
+                  <option value="documents">文档</option>
+                  <option value="desktop">桌面</option>
+                  <option value="downloads">下载</option>
+                  <option value="custom">自定义路径</option>
+                </select>
+              </div>
+              <div id="custom-folder" hidden>
+                <div class="folder-field">
+                  <input type="text" id="custom-path" aria-label="自定义接收文件夹" aria-describedby="folder-error" maxlength="512" placeholder="输入已有文件夹路径，如 D:\联机文件" autocomplete="off" spellcheck="false">
+                  <button type="button" class="plain" id="browse-folder">浏览…</button>
+                </div>
+                <button type="button" class="secondary" id="cancel-folder">取消</button>
+                <button type="button" class="primary" id="apply-folder">应用</button>
+                <p id="folder-error" role="alert"></p>
+              </div>
+              <div class="file-option">
+                <div>
+                  <label for="send-route">成员间发送方式</label>
+                  <p id="route-hint"></p>
+                </div>
+                <select id="send-route" aria-describedby="route-hint">
+                  <option value="auto">优先点对点直连</option>
+                  <option value="relay">仅房主转发</option>
+                </select>
+              </div>
+            </div>
+          </section>
+          <section id="chat-settings" role="tabpanel" aria-labelledby="chat-tab" hidden>
+            <div class="room-permissions" role="group" aria-labelledby="chat-permissions-title">
+              <div class="permission-heading">
+                <h3 id="chat-permissions-title"></h3>
+                <span id="chat-permissions-scope"></span>
+              </div>
+              <div class="permission-row">
+                <div>
+                  <label for="allow-member-text">发送文字消息</label>
+                  <p id="member-text-hint">关闭后仍可查看消息。</p>
+                </div>
+                <div class="setting">
+                  <input id="allow-member-text" type="checkbox" role="switch" aria-describedby="member-text-hint">
+                  <span id="member-text-status" hidden></span>
+                </div>
+              </div>
+              <div class="permission-row">
+                <div>
+                  <label for="allow-member-voice">加入语音</label>
+                  <p id="member-voice-hint">关闭后会退出语音，恢复后需重新加入。</p>
+                </div>
+                <div class="setting">
+                  <input id="allow-member-voice" type="checkbox" role="switch" aria-describedby="member-voice-hint">
+                  <span id="member-voice-status" hidden></span>
+                </div>
+              </div>
+            </div>
+            <div id="chat-local" role="group" aria-labelledby="chat-local-title">
+              <div class="row">
+                <h3 id="chat-local-title">本机偏好</h3>
+                <span id="chat-restored" role="status"></span>
+                <button class="plain" type="button" id="chat-reset" aria-label="恢复本机聊天偏好默认值">恢复默认</button>
+              </div>
+              <label class="setting">进房后直接打开聊天
+                <input type="checkbox" role="switch" id="chat-auto-open">
+              </label>
+              <label class="setting">显示未读消息数
+                <input type="checkbox" role="switch" id="chat-show-unread" checked>
+              </label>
+              <label class="row">消息字号
+                <select id="chat-size">
+                  <option value="normal">标准</option>
+                  <option value="large">大</option>
+                  <option value="larger">特大</option>
+                </select>
+              </label>
+              <div class="row chat-volume">
+                <label for="voice-volume">语音播放音量</label>
+                <input type="range" id="voice-volume" min="0" max="100" step="5" value="100">
+                <output id="voice-percent" for="voice-volume">100%</output>
+              </div>
+              <label class="setting">麦克风降噪
+                <input type="checkbox" role="switch" id="chat-noise" checked>
+              </label>
+              <p id="chat-settings-status" role="status" hidden></p>
+            </div>
+          </section>
+        </section>
+      </div>
+    </div>
+    <p id="feedback" role="status"></p>
+  </main>
+
+  <footer>
+    <span id="service" role="status">正在准备</span>
+    <button class="plain" id="stop" disabled>离开房间</button>
+    <button class="plain" id="help" aria-label="联机帮助" title="联机帮助">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.6"/>
+        <path stroke-linecap="round" d="M6 6.1a2 2 0 1 1 3.3 1.5Q8 8.4 8 9.2M8 11.5v.05"/>
+      </svg>
+      联机帮助
+    </button>
+  </footer>
+
+  <dialog id="join-dialog" aria-labelledby="join-title" closedby="any">
+    <header>
+      <h2 id="join-title">加入房间</h2>
+      <button type="button" id="join-close" aria-label="关闭加入房间">×</button>
+    </header>
+    <form id="join-form" novalidate>
+      <label for="address">房间地址</label>
+      <div class="field">
+        <div class="address-field">
+          <input id="address" autofocus name="address" type="text" autocomplete="off" aria-label="房间地址（IPv6）"
+            placeholder="输入朋友发来的地址" spellcheck="false" maxlength="80" required aria-describedby="address-error join-privacy">
+          <button class="plain" id="paste" type="button">粘贴</button>
+        </div>
+        <button id="join" class="primary" type="submit" disabled>加入</button>
+      </div>
+      <p id="join-offline" role="status" hidden>与本机服务连接中断，正在重试。</p>
+      <p id="address-error" role="alert" hidden></p>
+      <p id="join-privacy" class="join-privacy">仅加入可信房间。联机时成员会交换公网 IPv6 地址。</p>
+      <section id="join-history" aria-labelledby="history-title">
+        <div class="history-heading">
+          <h3 id="history-title">最近加入</h3>
+          <button type="button" class="plain" id="clear-history" hidden>清空记录</button>
+          <div id="confirm-clear-history" hidden>
+            <button type="button" class="plain" id="cancel-clear">取消</button>
+            <button type="button" class="plain" id="confirm-clear">确认清空</button>
+          </div>
+        </div>
+        <p id="history-empty">成功加入的房间会显示在这里。</p>
+        <ul id="history-list"></ul>
+        <p id="history-warning" role="status" hidden>无法更新本机记录，本次更改仅在当前页面生效。</p>
+      </section>
+    </form>
+  </dialog>
+
+  <dialog id="access-dialog" aria-labelledby="access-title" closedby="any">
+    <header>
+      <h2 id="access-title">房主公网测试</h2>
+      <button id="access-close" aria-label="关闭房主公网测试" autofocus>×</button>
+    </header>
+    <p id="access-note" role="status"></p>
+    <p id="access-result" role="status"></p>
+      <div id="phone-check" hidden>
+        <p>关闭手机 Wi-Fi，用支持 IPv6 的移动数据扫码。<br>在手机浏览器中点「确认测试」。</p>
+        <canvas id="phone-qr" role="img" aria-label="手机验证二维码"></canvas>
+        <div id="phone-demo" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2m-4-7 2 2 4-4"/></svg>
+          <p>真实联机时，这里会显示二维码</p>
+          <button class="primary" id="demo-confirm">手机确认</button>
+        </div>
+        <div class="phone-meta">
+          <span id="check-time"></span>
+          <button class="plain" id="copy-check">复制验证链接</button>
+        </div>
+        <p id="copy-status" role="status"></p>
+        <input id="check-url" readonly aria-label="临时验证链接" hidden>
+      </div>
+    <div class="row" id="access-actions">
+      <button class="secondary" id="access-dismiss">取消测试</button>
+      <button class="primary" id="access-retry" hidden>重新测试</button>
+    </div>
+  </dialog>
+
+  <dialog id="avatar-dialog" closedby="any" aria-labelledby="avatar-heading">
+    <h2 id="avatar-heading">更换头像</h2>
+    <div id="avatar-preview" class="portrait" aria-label="头像预览"></div>
+    <div id="avatar-presets" role="group" aria-label="内置头像"></div>
+    <p id="avatar-error" role="alert"></p>
+    <div class="row">
+      <button type="button" class="secondary" id="avatar-cancel">取消</button>
+      <button type="button" class="primary" id="avatar-save">保存头像</button>
+    </div>
+  </dialog>
+
+  <dialog id="friend-audio" aria-labelledby="friend-title" closedby="any">
+    <form method="dialog">
+      <div class="friend-heading">
+        <h2 id="friend-title" dir="auto"></h2>
+        <span id="friend-seat" hidden></span>
+      </div>
+      <div id="peer-tabs" class="settings-tabs" role="tablist" aria-label="成员设置" hidden>
+        <button type="button" role="tab" id="peer-permissions-tab" aria-controls="peer-permissions" aria-selected="false" tabindex="-1">成员权限</button>
+        <button type="button" role="tab" id="peer-local-tab" aria-controls="peer-local" aria-selected="true">音量与屏蔽</button>
+      </div>
+      <p id="peer-error" role="alert"></p>
+      <section id="peer-permissions" role="tabpanel" aria-labelledby="peer-permissions-tab" hidden>
+        <label class="setting">发送文字消息
+          <span id="peer-text-scope" hidden>全员已关闭</span>
+          <input id="allow-peer-text" type="checkbox" role="switch">
+        </label>
+        <label class="setting">加入语音
+          <span id="peer-voice-scope" hidden>全员已关闭</span>
+          <input id="allow-peer-voice" type="checkbox" role="switch" aria-describedby="peer-voice-hint">
+        </label>
+        <p id="peer-voice-hint">关闭会让该成员退出通话。</p>
+        <label class="setting">与其他成员互传文件
+          <span id="peer-files-scope" hidden>全员已关闭</span>
+          <input id="allow-peer-files" type="checkbox" role="switch" aria-describedby="peer-files-hint">
+        </label>
+        <p id="peer-files-hint">不影响与房主收发文件。</p>
+        <p id="peer-scope" role="status"></p>
+      </section>
+      <section id="peer-local" role="tabpanel" aria-labelledby="peer-local-tab">
+        <label for="friend-volume">语音音量 <output id="friend-percent" for="friend-volume">100%</output></label>
+        <input type="range" id="friend-volume" min="0" max="150" step="5" value="100">
+        <label class="block-option"><input type="checkbox" id="friend-mute">屏蔽对方语音</label>
+        <label class="block-option"><input type="checkbox" id="friend-block">屏蔽对方文字消息</label>
+        <p>仅对你生效。屏蔽文字后仍保留已有消息。</p>
+      </section>
+      <div class="row">
+        <button type="button" class="plain" id="reset-peer-permissions" hidden>恢复默认</button>
+        <button type="button" class="plain" id="friend-reset">恢复默认</button>
+        <button class="primary" autofocus>完成</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="clear-chat" aria-labelledby="clear-chat-title">
+    <form method="dialog">
+      <h2 id="clear-chat-title">清空聊天记录？</h2>
+      <p>只清空本机的房间消息，清空后无法恢复。</p>
+      <div class="row">
+        <button class="secondary" autofocus>取消</button>
+        <button class="primary" id="chat-confirm">清空记录</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="file-dialog" aria-labelledby="file-title">
+    <form id="send-form">
+      <h2 id="file-title">发送文件</h2>
+      <p id="send-to"></p>
+      <div id="resume-target" hidden>
+        <label for="resume-peer">接收方</label>
+        <select id="resume-peer"></select>
+      </div>
+      <input type="file" id="file-input" hidden>
+      <button type="button" class="secondary" id="pick-file">选择文件</button>
+      <p id="file-selection" role="status"></p>
+      <div id="resume-choice" hidden>
+        <label for="resume-record">发送方式</label>
+        <select id="resume-record"></select>
+      </div>
+      <p id="file-hint">单个文件最大 4 GB，对方接收后开始传输。</p>
+      <div class="row">
+        <button type="button" class="secondary" id="cancel-send">取消</button>
+        <button type="submit" class="primary" id="send-file" disabled>发送</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="file-item">
+    <li class="file-task">
+      <svg class="file-icon icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v6h6M8 13h7m-7 4h4"/>
+      </svg>
+      <div class="file-info">
+        <bdi class="file-name"></bdi>
+        <p class="file-peer"></p>
+        <div class="file-status-line" role="status">
+          <progress max="100" aria-label="文件传输进度" hidden></progress>
+          <p class="file-state"></p>
+        </div>
+      </div>
+      <div class="file-controls">
+        <span class="file-route" role="status" hidden></span>
+        <div class="file-actions"></div>
+      </div>
+    </li>
+  </template>
+
+  <dialog id="change" aria-labelledby="change-title" aria-describedby="change-effect">
+    <form id="change-form">
+      <h2 id="change-title"></h2>
+      <p id="change-effect"></p>
+      <div class="row">
+        <button class="secondary" id="cancel-change" type="button" autofocus>取消</button>
+        <button class="primary" id="confirm-change" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="guide" aria-labelledby="help-title">
+    <form method="dialog">
+      <h2 id="help-title">联机帮助</h2>
+      <button class="plain" aria-label="关闭帮助" autofocus>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m2.5 2.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </form>
+    <details name="topic" id="cleanup-network-help" hidden>
+      <summary>清理联机组件</summary>
+      <p>移除联机小屋创建的专用网卡及防火墙规则。系统 TAP 驱动会保留，下次联机会重新创建专用网卡。请先结束当前联机。</p>
+      <button class="plain" id="cleanup-network" type="button">清理联机组件</button>
+    </details>
+    <details name="topic">
+      <summary>怎么开房和加入？</summary>
+      <p>房主点「创建房间」，开房成功后将房间地址发给朋友。</p>
+      <p>朋友点「加入房间」，粘贴地址后点「加入」，把六位核对码发给房主。房主核对一致后点「允许」。</p>
+      <p>软件支持局域网广播搜房。在「房间成员」里看到对方后，大家再启动游戏。一人在游戏里创建局域网对局，其他人刷新列表加入。</p>
+    </details>
+    <details name="topic">
+      <summary>房主开房前怎么测试公网连接？</summary>
+      <p>在首页「创建房间」下方点「房主公网测试（可选）」。手机关闭 Wi-Fi，使用支持 IPv6 的移动数据扫码，在浏览器中点「确认测试」。只用自己电脑上的二维码，验证链接 3 分钟内有效，请勿转发。</p>
+      <p>手机会直接访问弹窗中显示的 TCP 端口。若打不开，请确认手机有 IPv6，并检查电脑和路由器是否允许该端口入站。超时后点「重新测试」。</p>
+      <p>房主可在开房前自测。加入朋友的房间无需测试。游戏的 UDP 直连情况会在朋友加入后单独显示。</p>
+    </details>
+    <details name="topic">
+      <summary>加入房间前怎么测试 IPv6？</summary>
+      <p>启动联机小屋时会检查本机有没有公网 IPv6 地址。只有本地 IPv6 或没有 IPv6 时，「加入房间」下方会显示提示。具体房间能否加入还取决于房主的网络和端口。</p>
+    </details>
+    <details name="topic">
+      <summary>自研直连是怎么联机的？</summary>
+      <p>房主开房后，朋友粘贴包含端口的完整房间地址申请加入。</p>
+      <p>自研直连使用 TAP 网卡，通过 IPv6 UDP 直接传输用 AES-GCM 加密的以太网帧。</p>
+      <p>如果你和一位朋友无法直连，软件会自动请房主转发你们之间的游戏数据，其他人的连接不变。直连恢复后自动切回。房主需要保持在线。</p>
+    </details>
+    <details name="topic">
+      <summary>游戏数据有加密吗？</summary>
+      <p>直接传送的游戏数据使用 AES-256-GCM 加密。经房主转发时，两段连接分别使用 TLS 加密，房主程序可以读取转发内容。请只加入可信房间。</p>
+    </details>
+    <details name="topic">
+      <summary>怎样看连接方式和延迟？</summary>
+      <p>成员列表会显示「直连」「房主转发」或「TCP 直连」。毫秒数是当前通路的往返延迟。与房主通过 TCP 加密通信时显示「TCP 直连」。</p>
+      <p>成员之间会交换联机用的公网 IPv6 地址，请只邀请信任的朋友。</p>
+    </details>
+    <details name="topic">
+      <summary>怎么暂停接收新申请或隐藏地址？</summary>
+      <p>打开导航中的「房间设置」。房主可以关闭「接收新申请」，已有申请仍可处理，在线成员不受影响。重新开房会恢复接收。</p>
+      <p>在「本机显示」里可隐藏房间地址和成员 IP，设置保存在本机。隐藏后房主仍能复制地址，传文件时可用成员编号区分同名朋友。</p>
+    </details>
+    <details name="topic">
+      <summary>房主怎么管理成员权限？</summary>
+      <p>在「房间设置」里，房主可以在「聊天」中管理全员发言和语音权限，在「文件传输」中管理成员互传。新成员也遵守这些设置，重新开房时默认全部允许。</p>
+      <p>点成员旁的「···」，可单独限制这个人本次入房的权限。全员开关和个人开关都开启时才可使用。全员权限重新开放后，个人限制仍保留。</p>
+      <p>关闭发言仍可看消息，关闭语音会退出通话，关闭成员互传不影响与房主收发文件。成员可以在相应设置页的「我的权限」中查看自己能用的功能。</p>
+    </details>
+    <details name="topic">
+      <summary>怎么聊天和说话？</summary>
+      <p>点「房间聊天」，输入消息后按回车发送。房间里的人都能看到。本机只在本次房间内保留最近 80 条消息，后来加入的朋友看不到之前的消息。</p>
+      <p>在「房间设置」的「聊天」里可以设置进房时打开聊天、未读提示、字号、语音播放音量和降噪。恢复默认只重置这些偏好。</p>
+      <p>点「加入语音」就能听。想说话时点「开麦」，按提示授权麦克风。点「静音」会关闭麦克风，仍能听到朋友。「退出语音」不会离开房间。</p>
+      <p>每人旁边的波形随声音变化。开麦时可切换「降噪」减少底噪。点喇叭可以暂停听所有人，你的麦克风状态不变。</p>
+      <p>点朋友旁的「···」或波形旁的喇叭，可调节这个人的音量，也可分别屏蔽语音和新消息。只影响本次房间，对方离开后重置。</p>
+      <p>语音经房主转发给通话中的朋友，软件不录音。连接中断或刷新后需要重新加入语音。</p>
+    </details>
+    <details name="topic">
+      <summary>怎么给朋友传文件？</summary>
+      <p>在「文件传输」页点「发送文件」并选择接收人，也可以在「房间成员」页点朋友旁边的「传文件」。选好文件后确认发送。对方同意后才开始传输，重名文件自动加序号。</p>
+      <p>在「房间设置」的「文件传输」里，可开关新文件请求，设置接收上限，并选择将「BridgeRoom 收到的文件」放在文档、桌面或下载目录中。选择「自定义路径」后，输入或浏览选择已有文件夹，点「应用」即可直接保存到该文件夹。续传沿用原任务的目录。</p>
+      <p>房主可在「文件传输」中关闭「成员互传文件」，停止成员之间的直连和转发。与房主收发文件不受影响。恢复后可从原任务继续传输。</p>
+      <p>「成员间发送方式」只影响你作为成员发给其他成员的新任务。选「仅房主转发」会跳过直连。</p>
+      <p>成员互传文件时默认优先尝试 IPv6 直连，连不上或直连中断时自动经房主转发。暂停、刷新或掉线后可重新进房，在「文件传输」里点原任务的「继续传输」，再选原文件。接收方需再次确认，未完成的分块保留 7 天。</p>
+    </details>
+    <details name="topic">
+      <summary>连不上或找不到房间？</summary>
+      <p>房间地址格式为 [公网 IPv6]:端口。只填 IPv6 时默认使用 41891。双方网络需要支持 IPv6 并且能互相访问。请房主重新复制地址，确认房间仍然开着。</p>
+      <p>如果一直显示房主转发，检查两端的 IPv6 网络能否互通 UDP。转发期间也可以继续联机。</p>
+      <p>游戏里搜不到对局？请核对游戏版本和网卡，进房后重新启动游戏，再刷新局域网列表。</p>
+      <p>游戏能选网卡时，选择 BridgeRoom 开头的网卡。只支持 IPX 的老游戏仍需要系统或游戏具备 IPX 支持。</p>
+    </details>
+    <details name="topic">
+      <summary>为什么 Windows 会请求授权？</summary>
+      <p>请双方使用同一版本。联机需要管理员权限，首次使用可能需要安装 TAP 虚拟网卡驱动。</p>
+      <p>房主用 TCP 接收连接，玩家间用 UDP 直连。两者优先使用 41891，端口不可用时自动换用空闲端口，传文件也会用到临时端口。离开后移除临时网卡和本次规则。</p>
+    </details>
+    <details name="topic">
+      <summary>怎么切换房主和成员？</summary>
+      <p>每台电脑一次只能进入一个房间。房主可以解散房间，返回首页后再加入朋友的房间。成员选「我来开房」会先离开原房间，再创建自己的房间。切换前会请你确认。</p>
+    </details>
+  </dialog>
+</div>
+<div class="preview-tools" hidden>
+  <aside id="demo-tools" hidden aria-label="场景预览">
+    <div id="demo-role" role="group" aria-label="预览身份">
+      <button type="button" data-demo-role="host" aria-pressed="true">房主</button>
+      <button type="button" data-demo-role="member" aria-pressed="false">成员</button>
+    </div>
+    <select id="scene" aria-label="预览场景">
+      <option value="requests" data-role="host">房主 · 有人申请</option>
+      <option value="home">首页 · 开始联机</option>
+      <option value="checking" data-role="host">公网测试 · 等待确认</option>
+      <option value="check-expired" data-role="host">公网测试 · 超时</option>
+      <option value="empty" data-role="host">房主 · 等待加入</option>
+      <option value="full" data-role="host">房主 · 16 人满房</option>
+      <option value="waiting" data-role="member">成员 · 等待确认</option>
+      <option value="member" data-role="member">成员 · 已加入</option>
+      <option value="recovered" data-role="member">成员 · 全部恢复直连</option>
+      <option value="voice" data-role="member">多人语音和聊天</option>
+      <option value="incoming" data-role="member">成员 · 收到文件</option>
+      <option value="managed-files" data-role="host">房主 · 管理成员互传</option>
+      <option value="paused" data-role="member">成员 · 等待续传</option>
+      <option value="error" data-role="member">加入失败</option>
+    </select>
+    <button class="plain" id="demo-reset">重置</button>
+    <a href="#">返回真实联机</a>
+  <button id="demo-accept" class="primary" hidden>房主同意</button>
+  </aside>
+<a href="#demo" id="try-demo" hidden>场景预览</a>
+</div>
+</body>
+</html>

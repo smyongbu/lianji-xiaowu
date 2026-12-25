@@ -1,0 +1,6 @@
+/target/
+/gen/
+/interop/obj/
+/interop/bin/
+*.local
+!tap/*

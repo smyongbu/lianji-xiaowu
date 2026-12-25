@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="bridge-token" content="__BRIDGE_TOKEN__">
+<title>WGL2Bridge 局域网连接</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/web.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar"><div class="brand"><span class="mark" aria-hidden="true">↔</span>WGL2Bridge</div><span id="permission">正在读取本机权限</span></div></header>
+<main class="wrap">
+  <h1>局域网连接</h1>
+  <p class="intro">通过 WireGuard 和朋友建立游戏局域网。</p>
+  <div class="layout">
+    <section class="panel settings" aria-labelledby="settings">
+      <h2 id="settings">连接配置</h2>
+      <form id="config" novalidate>
+        <fieldset id="fields" disabled>
+          <div class="pair">
+            <label>本机 WireGuard 网卡<span class="with-button"><input name="Adapter" required list="adapters" placeholder="选择或输入网卡名称"><button type="button" id="refresh">刷新</button></span><datalist id="adapters"></datalist><small id="adapter-summary"></small></label>
+            <label>对方 WireGuard IPv4<input name="Peer" required placeholder="例如 10.8.0.3" spellcheck="false"></label>
+          </div>
+          <div class="pair">
+            <label>本机虚拟 IPv4 / 前缀<input name="Local" required spellcheck="false"></label>
+            <label>TAP 虚拟网卡<input name="Tap" required></label>
+          </div>
+          <details>
+            <summary>高级设置</summary>
+            <div class="pair">
+              <label>网络编号<input name="Vni" type="number" min="0" max="16777215" required></label>
+              <label>传输端口<input name="Port" type="number" min="1" max="65535" required></label>
+            </div>
+            <label>当前引擎路径<input name="Exe" readonly></label>
+          </details>
+          <label class="consent"><input type="checkbox" name="consent">允许连接时配置指定的 TAP 网卡</label>
+        </fieldset>
+        <div class="actions">
+          <button type="button" data-action="save" disabled>保存配置</button>
+          <button type="button" data-action="check" disabled>检查配置</button>
+          <button type="button" id="stop" data-action="stop" disabled>停止</button>
+          <button class="primary" type="submit" id="connect" disabled>连接</button>
+        </div>
+        <p id="result" role="status"></p>
+      </form>
+    </section>
+    <aside class="panel monitor" aria-labelledby="monitor">
+      <h2 id="monitor">运行状态</h2>
+      <p class="state"><span></span><strong id="status">正在读取</strong></p>
+      <div class="topology" aria-label="本机经 WireGuard 连接对方">
+        <span>本机</span><div>WireGuard</div><span>对方</span>
+      </div>
+      <h3>引擎输出</h3>
+      <pre id="output" tabindex="0">等待引擎启动。</pre>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

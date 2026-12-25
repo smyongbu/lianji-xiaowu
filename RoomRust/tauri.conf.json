@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "联机小屋",
+  "version": "0.8.2",
+  "identifier": "com.bridgeroom.desktop",
+  "app": {
+    "windows": []
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "www/favicon.ico"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+BridgeRoom 0.7.0 · Windows x64
+使用本地驱动和网卡工具，不安装或连接 OpenVPN 服务。
+
+TAP-Windows6 9.27.0（WHQL amd64）和 tapctl.exe 来自 OpenVPN 官方签名安装包
+https://build.openvpn.net/downloads/releases/OpenVPN-2.6.19-I001-amd64.msi
+SHA256 FE9BDE20BB03EC5B6E150C89DCD90E2D484CD5BB00266FFEAF47E2D3131473B2
+安装包中的 tapctl.exe 和 license.txt，以及 Binary.installer.dll.8D9A59BA_33C1_4CA0_96AF_E7F728DEC8D7 的 DRIVER-WHQL 资源未经修改。驱动文件名按 INF 指定，SHA256 见 TapDriver.cs。
+
+许可和对应的上游源码一并提供
+OpenVPN-LICENSE.txt · openvpn-2.6.19.tar.gz（含 src/tapctl）
+https://build.openvpn.net/downloads/releases/openvpn-2.6.19.tar.gz
+TAP-COPYING.txt · tap-windows6-9.27.0.zip（含 COPYRIGHT.GPL）
+https://github.com/OpenVPN/tap-windows6/tree/9.27.0

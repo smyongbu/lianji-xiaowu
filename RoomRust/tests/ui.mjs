@@ -1,0 +1,392 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+
+
+const url = new URL(process.env.BRIDGEROOM_PREVIEW_URL || 'http://127.0.0.1:17900/#demo');
+const executable = [
+  process.env.EDGE_PATH,
+  ...[process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
+    .filter(Boolean).map(dir => join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe'))
+].find(file => file && existsSync(file));
+if (!executable) throw Error('Edge not found. Set EDGE_PATH.');
+const profile = await mkdtemp(join(tmpdir(), 'bridge-ui-review-'));
+const edge = spawn(executable, [
+  '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+  '--disable-gpu', '--no-first-run', '--disable-background-networking',
+  '--disable-default-apps', '--disable-sync', '--no-default-browser-check',
+  '--mute-audio', 'about:blank'
+], { windowsHide: true, stdio: 'ignore' });
+let edgeError;
+edge.once('error', error => { edgeError = error; });
+let socket, seq = 0, active = 'startup', failures = 0;
+const pending = new Map();
+function fail(message) {
+  failures++;
+  console.error('[' + active + '] ERROR', message);
+}
+async function connect() {
+  let port;
+  for (let i = 0; i < 150; ++i) {
+    if (edgeError) throw edgeError;
+    if (edge.exitCode !== null) throw Error('Headless Edge exited with code ' + edge.exitCode);
+    try {
+      const content = await readFile(join(profile, 'DevToolsActivePort'), 'utf8');
+      port = Number(content.split('\n')[0].trim());
+    } catch {}
+    if (port) break;
+    await delay(100);
+  }
+  if (!port) throw Error('Timed out waiting for headless Edge.');
+  const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const tab = tabs.find(page => page.type === 'page' && page.url === 'about:blank') ||
+              tabs.find(page => page.type === 'page');
+  if (!tab) throw Error('Headless Edge has no page.');
+  socket = new WebSocket(tab.webSocketDebuggerUrl);
+  await once(socket, 'open');
+  socket.addEventListener('message', event => {
+    const { id, result, error, method, params } = JSON.parse(event.data);
+    if (pending.has(id)) {
+      const request = pending.get(id);
+      pending.delete(id);
+      clearTimeout(request.timer);
+      if (error) request.reject(Error(error.message));
+      else request.resolve(result);
+    } else if (method === 'Runtime.exceptionThrown') {
+      const detail = params.exceptionDetails;
+      fail(detail.exception?.description || detail.text);
+    } else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
+      fail(params.args.map(item => item.value ?? item.description).join(' '));
+    } else if (method === 'Network.responseReceived' && params.response.status >= 400) {
+      fail(params.response.status + ' ' + params.response.url);
+    } else if (method === 'Network.loadingFailed' && !params.canceled) {
+      fail(params.type + ' ' + params.errorText);
+    }
+  });
+}
+function cdp(method, params = {}) {
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(Error('CDP timeout: ' + method));
+    }, 20000);
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (result.exceptionDetails) {
+    throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  }
+  return result.result.value;
+}
+async function waitUntil(condition) {
+  for (let i = 0; i < 80; ++i) {
+    if (await evaluate(condition)) return;
+    await delay(100);
+  }
+  throw Error('Timed out: ' + condition);
+}
+function runInPage(fn, ...args) {
+  return evaluate('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
+}
+const click = selector => runInPage(sel => {
+  const button = document.querySelector(sel);
+  if (!button || button.disabled) throw Error('Missing or disabled ' + sel);
+  button.click();
+}, selector);
+async function size(width, height) {
+  await cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+  await evaluate('window.scrollTo(0,0)');
+}
+async function scene(value) {
+  await runInPage(v => {
+    const picker = document.getElementById('scene');
+    if (![...picker.options].some(option => option.value === v)) {
+      document.querySelector('#demo-role button[aria-pressed=false]').click();
+    }
+    picker.value = v;
+    if (picker.value !== v) throw Error('Unavailable scene ' + v);
+    picker.dispatchEvent(new Event('change', {bubbles: true}));
+    window.scrollTo(0, 0);
+    document.getElementById('home').scrollTop = 0;
+  }, value);
+}
+try {
+  await connect();
+  await Promise.all(['Runtime.enable','Page.enable','Network.enable'].map(method=>cdp(method)));
+  await size(1200,842);
+  await cdp('Page.navigate',{url:url.href});
+  await waitUntil('document.readyState === "complete" && document.querySelector("#scene")?.value === "home" && document.querySelector("#create")?.disabled === false && !document.querySelector("#demo-tools").hidden');
+  for (const width of [1200,350]) {
+    await size(width,842);
+    const ok = await runInPage(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect();
+      const bar=box('window-bar'), picker=box('theme-picker'), min=box('minimize');
+      return picker.top>=bar.top && picker.bottom<=bar.bottom && picker.right<min.left;
+    });
+    if (!ok) fail('Titlebar placement at '+width);
+  }
+  await size(1200,842);
+  const choose = theme => click('[data-theme-choice='+theme+']');
+  async function check(name, theme) {
+    await waitUntil('document.querySelector("#home-sky")?.naturalWidth>0 && document.querySelector("#theme-picker [aria-pressed=true]")?.dataset.themeChoice === '+JSON.stringify(theme));
+    active = theme + "-" + name;
+    await delay(240);
+    const result = await runInPage(() => {
+      const footer = document.querySelector('footer');
+      return [document.documentElement.dataset.theme,document.querySelector('#home-sky').getAttribute('src'),footer.scrollWidth-footer.clientWidth,document.documentElement.scrollWidth-innerWidth];
+    });
+    console.log(name,...result);
+    if (result[0]!==theme || (theme==='light')!==result[1].includes('day') || Math.max(...result.slice(2))>1) fail('Theme/overflow');
+  }
+  await check('home','dark');
+  const manifest = await readFile(new URL('../Cargo.toml', import.meta.url), 'utf8');
+  const version = /^version\s*=\s*"([^"]+)"/m.exec(manifest)[1];
+  const titleVersion = await evaluate('document.querySelector("#window-title #window-version").textContent');
+  if (titleVersion !== 'v' + version) fail('Title-bar version does not match Cargo.toml');
+  await choose('light');
+  await check('home','light');
+  await cdp('Page.reload');
+  await delay(400);
+  await waitUntil('document.querySelector("#scene")?.value==="home" && !document.querySelector("#create").disabled');
+  await check('saved','light');
+  for (const theme of ['light','dark']) {
+    await choose(theme);
+    for (const [id,close] of [['choose-join','join-close'],['avatar-edit','avatar-cancel'],['test-access','access-close']]){
+      if (id === 'test-access') {
+        await waitUntil('getComputedStyle(document.querySelector("#test-access")).gridColumnStart === "1"');
+        await waitUntil('document.querySelector("#ipv6-status").hidden && !document.querySelector("#test-ipv6")');
+      }
+      await click('#'+id);
+      await waitUntil('document.querySelector("dialog[open]")!=null');
+      await check(id,theme);
+      if (id === 'test-access') {
+        await waitUntil('!document.querySelector("#phone-check").hidden && !document.querySelector("#demo-confirm").disabled');
+        await click('#demo-confirm');
+        await waitUntil('document.querySelector("#access-dialog").dataset.result==="passed" && document.querySelector("#access-result").textContent.includes("通过")');
+        await scene('check-expired');
+        await waitUntil('document.querySelector("#access-dialog").dataset.result==="failed" && !document.querySelector("#access-retry").hidden');
+        for (const width of [1187, 350]) {
+          await size(width, 829);
+          const correct = await runInPage(() => {
+            const note = document.querySelector('#access-note');
+            const lines = note.clientHeight - parseFloat(getComputedStyle(note).paddingBlockStart)
+              - parseFloat(getComputedStyle(note).paddingBlockEnd);
+            return Math.round(lines / parseFloat(getComputedStyle(note).lineHeight)) === 3
+              && note.textContent.includes('路由器或 Windows 防火墙')
+              && !document.querySelector('#access-result').textContent;
+          });
+          if (!correct) fail('Unexpected host timeout message at width ' + width);
+        }
+        await size(1200, 842);
+        await click('#access-retry');
+        await waitUntil('!document.querySelector("#phone-check").hidden && !document.querySelector("#demo-confirm").disabled');
+      }
+      await click('#'+close);
+    }
+    await scene('requests');
+    if (!await runInPage(() => {
+      const [custom, fallback] = document.querySelectorAll('#pending li');
+      const bear = document.querySelector('#avatar-presets [title="棕熊"] .portrait');
+      return custom?.querySelector('bdi')?.textContent === '小满' &&
+        custom.querySelector('.portrait').style.backgroundColor === bear.style.backgroundColor &&
+        custom.querySelector('svg').isEqualNode(bear.querySelector('svg')) &&
+        !fallback?.querySelector('.portrait').style.backgroundColor;
+    })) fail('Join requests show the selected portrait and keep the default fallback');
+    await delay(250);
+    await check('room',theme);
+    await click('#details');
+    await check('settings',theme);
+    await click('#files-tab');
+    const chooseFolder = value => runInPage(v => {
+      const select = document.querySelector('#receive-location');
+      select.value = v;
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+    }, value);
+    for (const [value, label] of [['desktop','桌面'], ['downloads','下载'], ['documents','文档']]) {
+      await chooseFolder(value);
+      await waitUntil('document.querySelector("#receive-path").textContent.startsWith("' + label + ' /")');
+    }
+    await chooseFolder('custom');
+    await waitUntil('document.querySelector("#custom-path").getClientRects().length > 0');
+    const typePath = value => runInPage(v => {
+      const field = document.querySelector('#custom-path');
+      field.value = v;
+      field.dispatchEvent(new Event('input'));
+    }, value);
+    await typePath('invalid');
+    await click('#apply-folder');
+    if (!await evaluate('document.querySelector("#folder-error").textContent.length > 0')) fail('Reject relative folder');
+    const custom = 'D:\\游戏 资料\\接收';
+    await typePath(custom);
+    await click('#apply-folder');
+    await waitUntil('document.querySelector("#receive-path").textContent === ' + JSON.stringify(custom));
+    await check('custom-folder',theme);
+    if (!await evaluate('document.querySelector("#custom-folder").hidden && !document.querySelector("#folder-preview").hidden')) fail('Display the saved folder only once');
+    await click('#edit-folder');
+    if (!await evaluate('document.querySelector("#folder-preview").hidden && document.querySelector("#custom-path").value === ' + JSON.stringify(custom))) fail('Edit the saved folder');
+    await typePath('D:\\未保存');
+    await click('#cancel-folder');
+    if (!await evaluate('document.querySelector("#custom-folder").hidden && document.querySelector("#receive-path").textContent === ' + JSON.stringify(custom))) fail('Cancel restores the saved path');
+    await click('#edit-folder');
+    const longPath = 'D:\\' + '联机小屋\\文件传输\\'.repeat(12) + '接收';
+    await typePath(longPath);
+    await click('#apply-folder');
+    await waitUntil('document.querySelector("#receive-path").textContent === ' + JSON.stringify(longPath));
+    for (const w of [1200,710,390,320]) {
+      await size(w, 842);
+      if (!await runInPage(() => {
+        const pane = document.querySelector('#room-settings');
+        const path = document.querySelector('#receive-path');
+        const controls = [...document.querySelectorAll('#file-options select')].map(el => el.getBoundingClientRect());
+        return pane.scrollWidth <= pane.clientWidth + 1 && path.clientWidth > 0 && path.clientWidth < path.scrollWidth &&
+          controls.every(control => Math.abs(control.right - controls[0].right) < 1 && Math.abs(control.left - controls[0].left) < 1);
+      })) fail('Align folder controls and truncate long paths at ' + w);
+      await click('#edit-folder');
+      if (!await evaluate('document.querySelector("#room-settings").scrollWidth <= document.querySelector("#room-settings").clientWidth + 1 && document.querySelector("#custom-path").clientWidth > 100')) fail('Folder editor width at ' + w);
+      await click('#cancel-folder');
+    }
+    await size(1200,842);
+    await chooseFolder('documents');
+    await waitUntil('document.querySelector("#custom-folder").hidden');
+    await scene('paused');
+    await delay(250);
+    await click('#files-toggle');
+    await check('files',theme);
+    await scene('managed-files');
+    await waitUntil('document.querySelectorAll("#member-file-list li").length === 2');
+    if (!await runInPage(() => {
+      const rows = [...document.querySelectorAll('#member-file-list li')];
+      return ['点对点直连', '房主转发'].every((label, i) =>
+        rows[i].querySelector('.file-route').textContent === label &&
+        rows[i].querySelector('.file-peer').textContent.includes(' → ') &&
+        rows[i].querySelector('progress').value > 0
+      );
+    })) fail('Host file tasks show the participants, progress and path');
+    if (!await runInPage(() => {
+      const own = document.querySelector('#file-list [data-id=demo-to-host]');
+      const reject = own?.querySelector('[data-action=rejectFile]')?.getBoundingClientRect();
+      const accept = own?.querySelector('[data-action=acceptFile]')?.getBoundingClientRect();
+      return reject && accept && reject.bottom < accept.top && reject.left === accept.left &&
+        reject.width === accept.width && document.querySelector('#transfer-title').getClientRects().length > 0 &&
+        own?.querySelector('.file-name').textContent === '比赛录像.zip' &&
+        own.querySelector('.file-peer').textContent.includes('来自 桃子') &&
+        own.querySelector('[data-action=acceptFile]') &&
+        document.querySelector('#file-list [data-id=demo-from-host] .file-peer')?.textContent.includes('发给 阿岚') &&
+        !document.querySelector('#new-transfer') &&
+        document.querySelectorAll('#member-file-list li').length === 2;
+    })) fail('The host can see an incoming request alongside both member transfers');
+    await click('#member-file-list li:nth-child(2) button');
+    await waitUntil('document.querySelectorAll("#member-file-list li").length === 1');
+    if (!await evaluate('document.querySelector("#member-file-list .file-route").textContent === "点对点直连"')) {
+      fail('Stopping a relay file preserves the direct task');
+    }
+    await scene('voice');
+    await waitUntil('document.querySelectorAll("#voice-list .voice-person").length===5');
+    await check('voice',theme);
+    await scene('home');
+    await delay(200);
+  }
+  await click('[data-demo-role=host]');
+  await click('[data-demo-role=member]');
+  if (!await runInPage(() => document.querySelector('#scene').value === 'member' &&
+      !document.querySelector('#scene option[value=managed-files]') &&
+      !!document.querySelector('#scene option[value=incoming]'))) fail('Member scenes are filtered');
+  await click('[data-demo-role=host]');
+  if (!await runInPage(() => document.querySelector('#scene').value === 'requests' &&
+      !document.querySelector('#scene option[value=incoming]') &&
+      !!document.querySelector('#scene option[value=managed-files]'))) fail('Host scenes are filtered');
+  await scene('voice');
+  await waitUntil('document.querySelectorAll("#voice-list .voice-person").length===5');
+  await evaluate('document.querySelector("#chat-input").value="测试一下"');
+  await choose("light");
+  if (!await evaluate('document.querySelector("#chat-input").value==="测试一下" && document.querySelectorAll("#voice-list .voice-person").length===5')) fail('state changed');
+  for(const w of [710,390,320]){
+    await size(w,670);
+    await check("voice"+w,'light');
+  }
+  await size(710,660);
+  await scene('waiting');
+  await delay(200);
+  await check('waiting','light');
+  await size(1200,842);
+  for (const theme of ['dark','light']){
+    await cdp('Page.navigate',{url:new URL('#demo-'+theme, url).href});
+    await delay(500);
+    await check('link',theme);
+    if(!await evaluate('document.querySelector("#scene").value==="home" && !document.querySelector("#demo-tools").hidden')) fail('preview mode');
+    await click('#theme-picker [aria-pressed=false]');
+    await delay(140);
+    if(!await evaluate('location.hash==="#demo-"+document.documentElement.dataset.theme')) fail('URL mismatch');
+  }
+  active = 'expired-join-request';
+  await scene('requests');
+  for (const action of ['allow', 'deny']) {
+    const selector = '#pending button[data-action=' + action + ']';
+    await waitUntil('document.querySelector(' + JSON.stringify(selector) + ')?.disabled === false');
+    // Simulate expiration after the applicant list was rendered.
+    await runInPage(sel => { document.querySelector(sel).dataset.id = 'expired'; }, selector);
+    await click(selector);
+    await waitUntil('document.querySelector("#feedback").textContent.includes("申请已失效")');
+    if (!await evaluate('document.querySelector("#error").hidden')) fail('Expired request shows a persistent error');
+    await waitUntil('document.querySelector("#feedback").textContent === ""');
+  }
+  console.log('Expired approval and rejection notifications cleared.');
+  // An empty address is how the backend reports both local-only IPv6 and no IPv6.
+  const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: '(' + (() => {
+    if (!new URLSearchParams(location.search).has('check-startup-address')) return;
+    const fetchLocal = window.fetch;
+    window.startupAddress = '';
+    window.startupCommands = [];
+    window.fetch = async (resource, options) => {
+      if (resource === '/api/action') {
+        window.startupCommands.push(JSON.parse(options?.body || '{}').action);
+      }
+      const response = await fetchLocal(resource, options);
+      if (resource !== '/api/status' || !response.ok) return response;
+      const status = await response.json();
+      return new Response(JSON.stringify({ ...status, address: window.startupAddress }));
+    };
+  }).toString() + ')()' });
+  const startup = new URL('/?check-startup-address', url);
+  await cdp('Page.navigate', { url: startup.href });
+  await waitUntil('!document.querySelector("#ipv6-status").hidden && document.querySelector("#ipv6-status").textContent.includes("未检测到公网 IPv6")');
+  for (const width of [1187, 350]) {
+    await size(width, 829);
+    const placed = await runInPage(() => {
+      const card = document.querySelector('#choose-join').getBoundingClientRect();
+      const notice = document.querySelector('#ipv6-status').getBoundingClientRect();
+      return notice.width > 0 && notice.top > card.bottom &&
+        Math.abs(notice.left - card.left) < 1 && Math.abs(notice.right - card.right) < 1;
+    });
+    if (!placed) fail('IPv6 address notice does not align with Join at ' + width);
+  }
+  await evaluate('window.startupAddress = "240e::1"');
+  await waitUntil('document.querySelector("#ipv6-status").hidden && !document.querySelector("#create").disabled');
+  if (!await evaluate('window.startupCommands.length === 0 && !document.querySelector("dialog[open]")')) {
+    fail('The address check should only read local status');
+  }
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  console.log('IPv6 startup address check passed without network probe actions.');
+} finally {
+
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ id: -1, method: 'Browser.close' }));
+    await delay(600);
+  }
+  socket?.close();
+  if (edge.exitCode === null && edge.pid) edge.kill();
+  await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
+    .catch(error => console.warn('Temporary profile cleanup:', error.message));
+}
+process.exitCode = failures ? 1 : 0;
+
+
