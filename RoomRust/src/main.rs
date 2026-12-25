@@ -204,6 +204,7 @@ fn run() -> Result<()> {
             let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?;
             let origin = url.origin();
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                .disable_drag_drop_handler()
                 .title(concat!("联机小屋 v", env!("CARGO_PKG_VERSION")))
                 .decorations(false)
                 .visible(false)

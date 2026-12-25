@@ -599,9 +599,12 @@
       </div>
       <input type="file" id="file-input" hidden>
       <input type="file" id="folder-input" webkitdirectory multiple hidden>
-      <div class="row file-pickers">
-        <button type="button" class="secondary" id="pick-file">选择文件</button>
-        <button type="button" class="secondary" id="pick-folder">选择文件夹</button>
+      <div class="file-pickers">
+        <p id="drop-file-hint">拖入一个文件或文件夹即可发送</p>
+        <div class="row">
+          <button type="button" class="secondary" id="pick-file">选择文件</button>
+          <button type="button" class="secondary" id="pick-folder">选择文件夹</button>
+        </div>
       </div>
       <p id="file-selection" role="status"></p>
       <div id="resume-choice" hidden>

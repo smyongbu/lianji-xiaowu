@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -343,6 +343,37 @@ try {
   await click('#send-file');
   await waitUntil('document.querySelector("#file-list").textContent.includes("项目.tar")');
   console.log('Folder selected and offered as one TAR transfer.');
+
+  active = 'drag-and-drop-transfer';
+  const draggedFile = join(profile, 'dragged.txt');
+  const draggedFolder = join(profile, 'dragged-folder');
+  await writeFile(draggedFile, 'dragged file');
+  await mkdir(join(draggedFolder, 'nested'), { recursive: true });
+  await writeFile(join(draggedFolder, 'nested', 'sample.txt'), 'dragged folder');
+  async function dragToSender(files) {
+    const { x, y } = await runInPage(() => {
+      const box = document.querySelector('#file-dialog .file-pickers').getBoundingClientRect();
+      return { x: Math.floor(box.left + box.width / 2), y: Math.floor(box.top + box.height / 2) };
+    });
+    const data = { items: [], files, dragOperationsMask: 1 };
+    await cdp('Input.dispatchDragEvent', { type: 'dragEnter', x, y, data });
+    await cdp('Input.dispatchDragEvent', { type: 'dragOver', x, y, data });
+    await waitUntil('document.querySelector("#file-dialog").classList.contains("file-drag-over")');
+    await cdp('Input.dispatchDragEvent', { type: 'drop', x, y, data });
+  }
+  await scene('requests');
+  await click('.send-to-peer');
+  await dragToSender([draggedFile, draggedFolder]);
+  await waitUntil('document.querySelector("#file-selection").textContent.includes("每次请拖入一个")');
+  if (!await evaluate('document.querySelector("#send-file").disabled')) fail('Multiple drops enabled sending');
+  await dragToSender([draggedFile]);
+  await waitUntil('!document.querySelector("#file-dialog").open && document.querySelector("#file-list").textContent.includes("dragged.txt")');
+  await click('#members-toggle');
+  await click('.send-to-peer');
+  await dragToSender([draggedFolder]);
+  await waitUntil('!document.querySelector("#file-dialog").open && document.querySelector("#file-list").textContent.includes("dragged-folder.tar")');
+  console.log('Dragging files and folders starts one transfer. Multi-file drops are ignored.');
+
   active = 'expired-join-request';
   await scene('requests');
   for (const action of ['allow', 'deny']) {

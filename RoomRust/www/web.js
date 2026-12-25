@@ -349,6 +349,7 @@ const folderInput = byId('folder-input');
 const pickFolder = byId('pick-folder');
 let selectedFile = null;
 let folderScan = null;
+let sendDialogSession = 0;
 const pendingFiles = new Map();
 const fileLimit = 200 * 1024 ** 3;
 const fileBlockSize = 512 * 1024;
@@ -477,6 +478,7 @@ function openResume(record) {
   byId('resume-target').hidden = false;
   delete resumePeer.dataset.options;
   setText('file-title', '继续传输');
+  setText('drop-file-hint', record.folder ? '可拖入原文件夹' : '可拖入原文件');
   const progress = record.completed ? ' · 上次确认 ' + formatSize(record.completed) : '';
   setText('send-to', record.name + '（' + formatSize(record.size) + '）');
   setText('file-hint', '上次发给 ' + displayPeer(record.peer) + progress + '。请重新选择原' + (record.folder ? '文件夹' : '文件') + '，接收方确认后继续。');
@@ -498,6 +500,7 @@ function openSender(person) {
   pickFolder.hidden = false;
   pickFolder.disabled = false;
   setText('file-title', '发送文件');
+  setText('drop-file-hint', '拖入一个文件或文件夹即可发送');
   setText('send-file', '发送');
   fileDialog.dataset.peer = person.id;
   fileDialog.dataset.resume = String(!!person.canResumeFiles);
@@ -512,7 +515,9 @@ function openSender(person) {
 }
 
 function resetSendSelection() {
+  sendDialogSession++;
   folderScan = null;
+  fileDialog.classList.remove('file-drag-over');
   byId('cancel-send').disabled = false;
   selectedFile = null;
   fileInput.value = '';
@@ -570,6 +575,7 @@ folderInput.onchange = () => {
 };
 
 pickFolder.onclick = async () => {
+  const session = sendDialogSession;
   if (!window.showDirectoryPicker) {
     folderInput.click();
     return;
@@ -578,6 +584,7 @@ pickFolder.onclick = async () => {
   try {
     handle = await window.showDirectoryPicker({ mode: 'read' });
   } catch (error) {
+    if (session !== sendDialogSession || !fileDialog.open) return;
     if (error.name === 'SecurityError' || error.name === 'NotSupportedError') folderInput.click();
     else if (error.name !== 'AbortError') {
       showSendSelection(null);
@@ -585,7 +592,23 @@ pickFolder.onclick = async () => {
     }
     return;
   }
-  if (!fileDialog.open) return;
+  if (session !== sendDialogSession || !fileDialog.open) return;
+  await scanSendFolder(handle.name, async (entries, active) => {
+    async function readDirectory(directory, prefix) {
+      for await (const child of directory.values()) {
+        if (!active()) return;
+        const path = prefix + '/' + child.name;
+        if (child.kind === 'directory') {
+          entries.push({ path });
+          await readDirectory(child, path);
+        } else entries.push({ path, file: await child.getFile() });
+      }
+    }
+    await readDirectory(handle, handle.name);
+  });
+};
+
+async function scanSendFolder(name, readEntries) {
   const scan = {};
   folderScan = scan;
   pickFolder.disabled = true;
@@ -593,24 +616,18 @@ pickFolder.onclick = async () => {
   byId('send-file').disabled = true;
   setText('file-selection', '正在读取文件夹…');
   const entries = [];
-  async function readEntries(directory, prefix) {
-    for await (const child of directory.values()) {
-      if (folderScan !== scan || !fileDialog.open) return;
-      const path = prefix + '/' + child.name;
-      if (child.kind === 'directory') {
-        entries.push({ path });
-        await readEntries(child, path);
-      } else entries.push({ path, file: await child.getFile() });
-    }
-  }
+  const active = () => folderScan === scan && fileDialog.open;
   try {
-    await readEntries(handle, handle.name);
-    if (folderScan === scan && fileDialog.open) selectFolderArchive(handle.name, entries);
+    await readEntries(entries, active);
+    if (!active()) return false;
+    selectFolderArchive(name, entries);
+    return true;
   } catch (error) {
-    if (folderScan === scan && fileDialog.open) {
+    if (active()) {
       showSendSelection(null);
       setText('file-selection', error.message);
     }
+    return false;
   } finally {
     if (folderScan === scan) {
       folderScan = null;
@@ -619,7 +636,81 @@ pickFolder.onclick = async () => {
       if (resumeTask && fileDialog.open) updateResumeTarget();
     }
   }
-};
+}
+
+function canDropFile(event) {
+  if (!fileDialog.open || !online || pendingAction || folderScan || resumeRecord.disabled ||
+      (resumeTask && !resumePeer.value)) return false;
+  const bounds = fileDialog.getBoundingClientRect();
+  return event.clientX >= bounds.left && event.clientX < bounds.right &&
+    event.clientY >= bounds.top && event.clientY < bounds.bottom;
+}
+
+document.addEventListener('dragover', event => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  const inside = canDropFile(event);
+  event.dataTransfer.dropEffect = inside ? 'copy' : 'none';
+  fileDialog.classList.toggle('file-drag-over', inside);
+});
+
+document.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) fileDialog.classList.remove('file-drag-over');
+});
+
+async function readDroppedFolder(root, entries, active) {
+  async function readDirectory(directory, prefix) {
+    const reader = directory.createReader();
+    while (active()) {
+      const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+      if (!children.length) break;
+      for (const child of children) {
+        if (!active()) return;
+        const path = prefix + '/' + child.name;
+        if (child.isDirectory) {
+          entries.push({ path });
+          await readDirectory(child, path);
+        } else if (child.isFile) {
+          const file = await new Promise((resolve, reject) => child.file(resolve, reject));
+          entries.push({ path, file });
+        }
+      }
+    }
+  }
+  await readDirectory(root, root.name);
+}
+
+document.addEventListener('drop', async event => {
+  fileDialog.classList.remove('file-drag-over');
+  const data = event.dataTransfer;
+  if (!data?.types.includes('Files')) return;
+  // Keep the browser from opening a dropped local file over the room page.
+  event.preventDefault();
+  if (!canDropFile(event)) return;
+  const items = [...data.items].filter(item => item.kind === 'file');
+  const files = [...data.files];
+  if (Math.max(items.length, files.length) !== 1) {
+    showSendSelection(null);
+    setText('file-selection', '每次请拖入一个文件或文件夹。');
+    return;
+  }
+  const session = sendDialogSession;
+  const entry = items[0]?.webkitGetAsEntry?.();
+  if (entry?.isDirectory) {
+    if (!await scanSendFolder(entry.name, (entries, active) => readDroppedFolder(entry, entries, active))) return;
+  } else {
+    const file = items[0]?.getAsFile() || files[0];
+    if (!file) {
+      showSendSelection(null);
+      setText('file-selection', '无法读取拖入的内容，请用选择按钮重试。');
+      return;
+    }
+    showSendSelection(file);
+  }
+  if (session === sendDialogSession && fileDialog.open && !resumeTask && !byId('send-file').disabled) {
+    byId('send-form').requestSubmit();
+  }
+});
 
 byId('send-form').onsubmit = async event => {
   event.preventDefault();
