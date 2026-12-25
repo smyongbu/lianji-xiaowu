@@ -506,7 +506,7 @@ function openSender(person) {
   setText('send-to', '发给 ' + displayPeer(peerLabel(person)));
   byId('send-file').disabled = true;
   setText('file-selection', '');
-  setText('file-hint', '单个文件或文件夹最大 200 GB。文件夹以 TAR 保存，接收后可解包。' +
+  setText('file-hint', '单个文件或文件夹最大 200 GB。文件夹接收完成后会自动还原目录。' +
     (person.canResumeFiles ? ' 中断后可重新选择原内容续传。' : ''));
   fileDialog.showModal();
 }
@@ -541,8 +541,10 @@ function showSendSelection(file) {
 }
 
 function selectFolderArchive(root, entries) {
-  const archive = createFolderArchive(root, entries);
+  const autoUnpack = !resumeTask || resumeTask.autoUnpack === true;
+  const archive = createFolderArchive(root, entries, autoUnpack);
   archive.folder = true;
+  archive.autoUnpack = autoUnpack;
   showSendSelection(archive);
 }
 
@@ -648,7 +650,8 @@ byId('send-form').onsubmit = async event => {
       if (!state.peers.some(person => person.id === peerId && person.canResumeFiles)) {
         throw new Error('接收方已离开房间。');
       }
-      storeResume({ key, fingerprint, id, name: file.name, size: file.size, folder: !!file.folder, updated: Date.now(),
+      storeResume({ key, fingerprint, id, name: file.name, size: file.size, folder: !!file.folder,
+        autoUnpack: !!file.autoUnpack, updated: Date.now(),
         peer: peerLabel(recipient), nickname: recipient.nickname, peerId, completed: previous?.completed });
       Object.assign(fields, { resumeKey: key, fingerprint });
     } catch (error) {
@@ -896,9 +899,9 @@ function updateFiles(data) {
       preparing: '正在核对已接收的数据',
       paused: job.incoming ? (job.message || '传输暂停。') + ' 等待对方重新发起。' :
         (job.message || '') + (job.completed ? '已暂停 · ' + percent + '% · 已确认 ' + formatSize(job.completed) : '等待续传'),
-      verifying: '正在校验文件', rejected: job.incoming ? '已拒绝' : job.message || '对方已拒绝',
+      verifying: job.message || '正在校验文件', rejected: job.incoming ? '已拒绝' : job.message || '对方已拒绝',
       cancelled: job.message || '已取消', failed: job.message || '传输失败',
-      done: job.incoming ? '已保存到 ' + job.message : '对方已收到'
+      done: job.incoming ? '已保存到 ' + job.message + (job.unpackWarning ? ' · ' + job.unpackWarning : '') : '对方已收到'
     };
     let text = descriptions[job.phase];
     if (demoRequest) {

@@ -8,7 +8,10 @@ fn file_offer_accepts_200_gib_at_64_bit_boundary() {
     let limit = 200u64 * 1024 * 1024 * 1024;
     let mut offer = Vec::from(limit.to_be_bytes());
     offer.extend_from_slice(b"folder.tar");
-    assert_eq!(observed_offer(OFFER, &offer), Some(("folder.tar".into(), limit)));
+    assert_eq!(
+        observed_offer(OFFER, &offer),
+        Some(("folder.tar".into(), limit))
+    );
     offer[..8].copy_from_slice(&(limit + 1).to_be_bytes());
     assert!(observed_offer(OFFER, &offer).is_none());
     assert_eq!(Settings::default().max_receive_mb * 1024 * 1024, limit);
@@ -76,10 +79,14 @@ impl Pair {
     }
 
     async fn start(&self, data: &[u8], resume: bool) -> Uuid {
+        self.start_named("测试.bin", data, resume).await
+    }
+
+    async fn start_named(&self, name: &str, data: &[u8], resume: bool) -> Uuid {
         let id = Uuid::new_v4();
-        self.a
-            .execute(&offer(id, self.target, data, resume), &[peer(self.target)])
-            .unwrap();
+        let mut command = offer(id, self.target, data, resume);
+        command["fileName"] = json!(name);
+        self.a.execute(&command, &[peer(self.target)]).unwrap();
         let request = frame(&self.a).await;
         assert_eq!(request[0], 2);
         assert_eq!(&request[1..17], &self.target.to_bytes_le());
@@ -124,12 +131,101 @@ impl Pair {
     async fn finish(&self) {
         let finish = frame(&self.a).await;
         assert_eq!(finish[17], FINISH);
+        deliver(&self.b, self.sender, finish.clone(), None);
         deliver(&self.b, self.sender, finish, None);
         let result = frame(&self.b).await;
         assert_eq!(result[17], COMPLETE);
         deliver(&self.a, self.target, result, None);
         assert_eq!(self.a.status()[0]["phase"], "done");
         assert_eq!(self.b.status()[0]["phase"], "done");
+    }
+}
+
+fn archive_block(tar: &mut Vec<u8>, name: &str, kind: u8, data: &[u8]) {
+    let mut header = [0; 512];
+    header[..name.len()].copy_from_slice(name.as_bytes());
+    header[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
+    header[148..156].fill(b' ');
+    header[156] = kind;
+    header[257..263].copy_from_slice(b"ustar\0");
+    let sum: u32 = header.iter().map(|&byte| u32::from(byte)).sum();
+    header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    tar.extend(header);
+    tar.extend(data);
+    tar.resize(tar.len().next_multiple_of(512), 0);
+}
+
+fn sample_archive(marked: bool, filename: &str) -> Vec<u8> {
+    let mut tar = Vec::new();
+    if marked {
+        archive_block(
+            &mut tar,
+            "BridgeRoomFolder",
+            b'g',
+            b"23 BridgeRoom.folder=1\n",
+        );
+    }
+    for (path, data) in [
+        ("项目/", None),
+        ("项目/空目录/", None),
+        ("项目/资料/", None),
+        (filename, Some(b"hello".as_slice())),
+    ] {
+        let length = data.map_or(0, <[u8]>::len);
+        let path_record = format!(" path={path}\n");
+        let pax = format!("{}{path_record}9 size={length}\n", path_record.len() + 2);
+        archive_block(&mut tar, "PaxHeader", b'x', pax.as_bytes());
+        archive_block(
+            &mut tar,
+            "entry",
+            if data.is_some() { b'0' } else { b'5' },
+            data.unwrap_or_default(),
+        );
+    }
+    tar.resize(tar.len() + 1024, 0);
+    tar
+}
+
+#[tokio::test]
+async fn folder_is_restored_without_clobbering_and_a_repeated_offer_uses_receipt() {
+    let temp = tempdir().unwrap();
+    let pair = Pair::new(temp.path());
+    let inbox = temp.path().join("documents");
+    fs::create_dir_all(inbox.join("项目")).unwrap();
+    fs::write(inbox.join("项目/原文件"), b"keep").unwrap();
+    let data = sample_archive(true, "项目/资料/readme.txt");
+    let id = pair.start_named("项目.tar", &data, true).await;
+    pair.block(id, 0, &data).await;
+    pair.finish().await;
+    assert_eq!(
+        fs::read(inbox.join("项目 (1)/资料/readme.txt")).unwrap(),
+        b"hello"
+    );
+    assert!(inbox.join("项目 (1)/空目录").is_dir());
+    assert_eq!(fs::read(inbox.join("项目/原文件")).unwrap(), b"keep");
+    assert!(!inbox.join("项目.tar").exists());
+
+    let retry = Pair::new(temp.path());
+    retry.start_named("项目.tar", &data, true).await;
+    assert_eq!(retry.a.status()[0]["phase"], "done");
+    assert!(!inbox.join("项目 (2)").exists());
+}
+
+#[tokio::test]
+async fn ordinary_tar_stays_a_file_and_unrestorable_archive_is_kept() {
+    for (marked, filename) in [(false, "项目/资料/readme.txt"), (true, "项目/资料/../bad")]
+    {
+        let temp = tempdir().unwrap();
+        let pair = Pair::new(temp.path());
+        let data = sample_archive(marked, filename);
+        let id = pair.start_named("项目.tar", &data, false).await;
+        pair.block(id, 0, &data).await;
+        pair.finish().await;
+        let inbox = temp.path().join("documents");
+        assert_eq!(fs::read(inbox.join("项目.tar")).unwrap(), data);
+        assert!(!inbox.join("项目").exists());
+        assert!(!inbox.join("bad").exists());
+        assert_eq!(pair.b.status()[0]["unpackWarning"].is_string(), marked);
     }
 }
 

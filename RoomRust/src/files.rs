@@ -1,5 +1,6 @@
 //! File transfer state lives in the unprivileged controller. The elevated
 //! network worker only sees bounded frames and never receives local paths.
+mod folder;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -223,6 +224,7 @@ impl State {
             hash: None,
             prefix: None,
             message: String::new(),
+            unpack_warning: None,
             path: None,
         };
         self.jobs.push(job);
@@ -568,11 +570,20 @@ impl FileTransfers {
         if job.peer != from || !job.active() {
             return;
         }
+        if job.incoming && job.phase == Phase::Verifying && matches!(op, DATA | FINISH) {
+            // Late frames are harmless once every byte has been validated.
+            return;
+        }
         if available_peer(peers, from).is_none() {
             job.interrupt("对方已离开或没有权限。");
             return;
         }
-        let answer = match job.receive(op, content, path) {
+        let result = if op == FINISH && job.phase == Phase::Receiving {
+            self.finish(job, content)
+        } else {
+            job.receive(op, content, path)
+        };
+        let answer = match result {
             Ok(reply) => reply,
             Err(error) => {
                 let reason = error.to_string();
@@ -590,14 +601,96 @@ impl FileTransfers {
         }
     }
 
+    fn finish(&self, job: &mut Job, content: &[u8]) -> Result<Option<Vec<u8>>> {
+        job.verify_finish(content)?;
+        let partial = job.partial.as_mut().context("找不到接收文件。")?;
+        if job.name.ends_with(".tar") && partial.is_folder_archive(job.size)? {
+            self.unpack(job)?;
+            return Ok(None);
+        }
+        let saved = job.partial.take().unwrap().save(&job.folder, &job.name)?;
+        job.done(saved);
+        Ok(Some(job.packet(COMPLETE, &[])))
+    }
+
+    fn unpack(&self, job: &mut Job) -> Result<()> {
+        let id = job.id;
+        let name = job.name.clone();
+        let inbox = job.folder.clone();
+        let size = job.size;
+        let root = name.strip_suffix(".tar").unwrap().to_owned();
+        let mut partial = job.partial.take().context("找不到接收文件。")?;
+        let weak = Arc::downgrade(&self.0);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let token = cancel.clone();
+        std::thread::Builder::new()
+            .name("restore-folder".into())
+            .spawn(move || {
+                let staged = partial.stage_folder(&inbox, &root, size, &token);
+                let Some(shared) = weak.upgrade() else { return };
+                let mut state = shared.lock();
+                let Ok(index) = state.index(id) else { return };
+                let job = &mut state.jobs[index];
+                if !job
+                    .preparing
+                    .as_ref()
+                    .is_some_and(|flag| Arc::ptr_eq(flag, &token))
+                {
+                    return;
+                }
+                job.preparing = None;
+                if job.phase != Phase::Verifying {
+                    return;
+                }
+                let published = match &staged {
+                    Ok(stage) => folder::publish(stage, &inbox, &root),
+                    Err(error) => Err(anyhow::anyhow!("{error:#}")),
+                };
+                let saved = match published {
+                    Ok(saved) => {
+                        partial.complete_folder(&saved);
+                        Ok(saved)
+                    }
+                    Err(error) => {
+                        job.unpack_warning = Some(format!("自动解包失败，已保留 TAR。{error:#}"));
+                        partial.save(&inbox, &name)
+                    }
+                };
+                let frame = match saved {
+                    Ok(saved) => {
+                        job.done(saved);
+                        job.packet(COMPLETE, &[])
+                    }
+                    Err(error) => {
+                        job.unpack_warning = None;
+                        job.interrupt(&format!("无法保存接收内容。{error:#}"));
+                        job.packet(FAILURE, &[])
+                    }
+                };
+                state.controls.push_back(frame);
+            })?;
+        job.phase = Phase::Verifying;
+        job.preparing = Some(cancel);
+        job.message = "正在还原文件夹…".into();
+        job.updated = Instant::now();
+        Ok(())
+    }
+
     pub fn check_peers(&self, peers: &[Value]) {
         let mut state = self.0.lock();
         let State { jobs, controls, .. } = &mut *state;
         for job in jobs.iter_mut().filter(|j| j.active()) {
+            // The receiver already verified every byte and can finish after the sender leaves.
+            if job.incoming && job.phase == Phase::Verifying && job.preparing.is_some() {
+                continue;
+            }
             // A resumable offer waits while the receiver reads and hashes its saved prefix.
-            let wait = if job.size > 4 * 1024 * 1024 * 1024 && job.expected.is_some()
+            let wait = if job.size > 4 * 1024 * 1024 * 1024
+                && job.expected.is_some()
                 && (job.phase == Phase::Preparing || (!job.incoming && job.phase == Phase::Offered))
             {
+                4 * 60 * 60
+            } else if job.phase == Phase::Verifying && !job.incoming && job.name.ends_with(".tar") {
                 4 * 60 * 60
             } else if job.phase == Phase::Preparing {
                 600

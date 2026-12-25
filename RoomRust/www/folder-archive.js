@@ -28,7 +28,7 @@ function tarRecord(key, value) {
   return String(length) + body;
 }
 
-function createFolderArchive(root, entries) {
+function createFolderArchive(root, entries, autoUnpack = true) {
   const segments = [];
   let size = 0;
   const append = source => {
@@ -55,6 +55,13 @@ function createFolderArchive(root, entries) {
     }
     if (paths.has(path) && (file || paths.get(path))) throw new Error('文件夹中存在重名路径。');
     paths.set(path, file || null);
+  }
+
+  if (autoUnpack) {
+    const marker = tarEncoder.encode(tarRecord('BridgeRoom.folder', 1));
+    append(tarHeader('BridgeRoomFolder', marker.length, 'g'));
+    append(marker);
+    pad(marker.length);
   }
 
   for (const path of [...paths.keys()].sort()) {

@@ -49,6 +49,7 @@ pub(super) struct Job {
     pub completed: u64,
     pub updated: Instant,
     pub message: String,
+    pub unpack_warning: Option<String>,
     pub path: Option<String>,
     pub location: super::storage::Location,
     pub folder: PathBuf,
@@ -73,6 +74,7 @@ impl Job {
             "phase":self.phase,
             "completed":self.completed,
             "message":self.message,
+            "unpackWarning":self.unpack_warning,
             "resumable":self.expected.is_some(),
             "prefix":self.prefix,
             "path":self.path,
@@ -131,6 +133,17 @@ impl Job {
         self.completed = self.size;
         self.name = saved.file_name().unwrap().to_string_lossy().into_owned();
         self.close(Phase::Done, &saved.to_string_lossy(), false);
+    }
+
+    pub fn verify_finish(&self, content: &[u8]) -> Result<()> {
+        let hash = self.partial.as_ref().context("找不到接收文件。")?.digest();
+        ensure!(
+            self.completed == self.size
+                && content == hash
+                && self.expected.is_none_or(|expected| expected == hash),
+            "文件校验失败。"
+        );
+        Ok(())
     }
 
     fn finish_if_complete(&mut self) -> Result<Option<Vec<u8>>> {
@@ -240,22 +253,6 @@ impl Job {
                 self.completed = total;
                 let _ = block.ack.send(());
                 return self.finish_if_complete();
-            }
-            FINISH if self.phase == Phase::Receiving => {
-                let hash = self.partial.as_ref().context("找不到接收文件。")?.digest();
-                ensure!(
-                    self.completed == self.size
-                        && content == hash
-                        && self.expected.is_none_or(|expected| expected == hash),
-                    "文件校验失败。"
-                );
-                let saved = self
-                    .partial
-                    .take()
-                    .unwrap()
-                    .save(&self.folder, &self.name)?;
-                self.done(saved);
-                return Ok(Some(self.packet(COMPLETE, &[])));
             }
             COMPLETE
                 if !self.incoming && (self.phase == Phase::Verifying || resumable && offered) =>

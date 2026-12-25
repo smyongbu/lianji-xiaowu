@@ -1,5 +1,5 @@
 //! The unprivileged application owns all paths. The sender only supplies a base name.
-use super::BLOCK_SIZE;
+use super::{folder, BLOCK_SIZE};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -10,7 +10,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tempfile::{NamedTempFile, TempPath};
+use tempfile::{NamedTempFile, TempDir, TempPath};
 use unicode_general_category::{get_general_category, GeneralCategory};
 use uuid::Uuid;
 
@@ -56,7 +56,10 @@ impl Settings {
         }
         let settings: Self = serde_json::from_value(value).context("文件设置无效。")?;
         ensure!(
-            matches!(settings.max_receive_mb, 100 | 500 | 1024 | 2048 | 4096 | MAX_RECEIVE_MIB),
+            matches!(
+                settings.max_receive_mb,
+                100 | 500 | 1024 | 2048 | 4096 | MAX_RECEIVE_MIB
+            ),
             "请选择有效的单文件接收上限。"
         );
         if settings.location == Location::Custom {
@@ -147,7 +150,10 @@ pub(super) fn remembered_folder(hint: &Path) -> Option<PathBuf> {
 }
 
 pub(super) fn validate(name: &str, size: u64) -> Result<()> {
-    ensure!(size <= MAX_RECEIVE_MIB * 1024 * 1024, "单个传输任务最大 200 GB。");
+    ensure!(
+        size <= MAX_RECEIVE_MIB * 1024 * 1024,
+        "单个传输任务最大 200 GB。"
+    );
     ensure!(
         !name.is_empty()
             && name.encode_utf16().count() <= 220
@@ -271,7 +277,14 @@ impl Partial {
         if !path.exists() && receipt.is_file() {
             // Recheck the saved bytes before answering an offer whose completion ACK was lost.
             if let Ok(name) = fs::read_to_string(&receipt) {
-                if validate(&name, size).is_ok() {
+                if let Some(name) = name.strip_prefix("folder:") {
+                    if validate(name, 0).is_ok() {
+                        let saved = folder.join(name);
+                        if fs::symlink_metadata(&saved).is_ok_and(|metadata| metadata.is_dir()) {
+                            return Ok(Prepared::AlreadySaved(saved));
+                        }
+                    }
+                } else if validate(&name, size).is_ok() {
                     let saved = folder.join(&name);
                     if let Ok(mut existing) = File::open(&saved) {
                         if existing.metadata()?.len() == size
@@ -344,6 +357,40 @@ impl Partial {
         Ok(())
     }
 
+    pub fn is_folder_archive(&mut self, size: u64) -> Result<bool> {
+        folder::marked(self.file.as_mut().context("待保存文件已关闭。")?, size)
+    }
+
+    pub fn stage_folder(
+        &mut self,
+        inbox: &Path,
+        root: &str,
+        size: u64,
+        cancel: &AtomicBool,
+    ) -> Result<TempDir> {
+        let file = self.file.as_mut().context("待保存文件已关闭。")?;
+        file.sync_all()?;
+        folder::stage(file, inbox, root, size, cancel)
+    }
+
+    pub fn complete_folder(mut self, saved: &Path) {
+        if self.block.is_some() {
+            if let Some(name) = saved.file_name().and_then(|name| name.to_str()) {
+                let _ = self.write_receipt(format!("folder:{name}").as_bytes());
+            }
+        }
+        self.discard();
+    }
+
+    fn write_receipt(&self, bytes: &[u8]) -> Result<()> {
+        let receipt = marker(&self.path);
+        let mut tmp = NamedTempFile::new_in(receipt.parent().context("续传目录无效。")?)?;
+        tmp.write_all(bytes)?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(receipt)?;
+        Ok(())
+    }
+
     pub fn discard(&mut self) {
         self.path.disable_cleanup(false);
     }
@@ -367,10 +414,7 @@ impl Partial {
                 continue;
             }
             if self.block.is_some() {
-                let receipt = marker(&self.path);
-                let mut tmp = NamedTempFile::new_in(receipt.parent().unwrap())?;
-                tmp.write_all(name.as_bytes())?;
-                tmp.persist(receipt)?;
+                self.write_receipt(name.as_bytes())?;
             }
             // Persist without replacing an existing file, even if two rooms finish together.
             let mut temp = TempPath::try_from_path(self.path.to_path_buf())?;
