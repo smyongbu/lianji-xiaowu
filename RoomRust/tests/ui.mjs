@@ -159,10 +159,10 @@ try {
     });
     if (links.length !== 2 ||
         links[0][0] !== 'https://www.bilibili.com/video/BV1MsUyzyEJS/' ||
-        links[0][1] !== '开启虚拟局域网，不用服务器注册登录，可以联机游戏传送文件等【B站AI创造公开赛】' ||
+        links[0][1] !== '联机小屋介绍视频' ||
         links[0][2] !== '/help-bridge-room.webp' ||
         links[1][0] !== 'https://www.bilibili.com/video/BV1apeGzREHQ/' ||
-        links[1][1] !== '通过互联网直接连接访问家里的网络，开启外网IPV6访问' ||
+        links[1][1] !== '开通公网 IPv6 教程' ||
         links[1][2] !== '/help-ipv6.webp') fail('Unexpected help links at ' + width);
     await click('#guide button');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
