@@ -136,6 +136,19 @@ try {
   }
   await size(1200,842);
   const choose = theme => click('[data-theme-choice='+theme+']');
+  async function checkIPv6Help(selector) {
+    if (!await runInPage(sel => document.querySelector(sel).getClientRects().length > 0, selector)) {
+      fail('IPv6 help is hidden at ' + selector);
+    }
+    await click(selector);
+    await waitUntil('document.querySelector("#guide").open && document.activeElement.id === "ipv6-tutorial"');
+    await evaluate('document.querySelector("#guide form button").focus()');
+    if (await evaluate('getComputedStyle(document.querySelector("#ipv6-tutorial")).outlineStyle === "none"')) {
+      fail('IPv6 tutorial lost its highlight at ' + selector);
+    }
+    await click('#guide form button');
+    await waitUntil('!document.querySelector("#guide").open');
+  }
   active = 'help-videos';
   for (const [theme, width] of [['dark', 1200], ['light', 531], ['dark', 489], ['light', 350]]) {
     await choose(theme);
@@ -250,6 +263,7 @@ try {
         await waitUntil('!document.querySelector("#phone-check").hidden && !document.querySelector("#demo-confirm").disabled');
         await click('#demo-confirm');
         await waitUntil('document.querySelector("#access-dialog").dataset.result==="passed" && document.querySelector("#access-result").textContent.includes("通过")');
+        if (!await evaluate('document.querySelector("#access-help").hidden')) fail('Help shown after a passed test');
         await scene('check-expired');
         await waitUntil('document.querySelector("#access-dialog").dataset.result==="failed" && !document.querySelector("#access-retry").hidden');
         for (const width of [1187, 350]) {
@@ -264,8 +278,11 @@ try {
           });
           if (!correct) fail('Unexpected host timeout message at width ' + width);
         }
+        await checkIPv6Help('#access-help');
+        await waitUntil('document.querySelector("#access-dialog[open]")?.dataset.result === "failed"');
         await size(1200, 842);
         await click('#access-retry');
+        await waitUntil('document.querySelector("#access-help").hidden');
         await waitUntil('!document.querySelector("#phone-check").hidden && !document.querySelector("#demo-confirm").disabled');
       }
       await click('#'+close);
@@ -465,6 +482,23 @@ try {
     await waitUntil('document.querySelector("#feedback").textContent === ""');
   }
   console.log('Expired approval and rejection notifications cleared.');
+  active = 'missing-ipv6-help';
+  await scene('no-ipv6');
+  await waitUntil('!document.querySelector("#ipv6-status").hidden && document.querySelector("#create").disabled');
+  await click('#choose-join');
+  await checkIPv6Help('#join-ipv6 button');
+  await waitUntil('document.querySelector("#join-dialog").open');
+  await click('#join-close');
+  await click('#test-access');
+  await waitUntil('document.querySelector("#access-dialog").dataset.result === "failed"');
+  await checkIPv6Help('#access-help');
+  await click('#access-dismiss');
+  await click('#help');
+  if (await evaluate('document.querySelector("#ipv6-tutorial").classList.contains("recommended")')) {
+    fail('General help retained the IPv6 highlight');
+  }
+  await click('#guide form button');
+
   // An empty address is how the backend reports both local-only IPv6 and no IPv6.
   const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: '(' + (() => {
     if (!new URLSearchParams(location.search).has('check-startup-address')) return;
@@ -494,7 +528,10 @@ try {
     });
     if (!placed) fail('IPv6 address notice does not align with Join at ' + width);
   }
+  if (await evaluate('!!document.querySelector("dialog[open]")')) fail('IPv6 help opened automatically');
+  await checkIPv6Help('#ipv6-status button');
   await evaluate('window.startupAddress = "240e::1"');
+  await waitUntil('document.querySelector("#join-ipv6").hidden');
   await waitUntil('document.querySelector("#ipv6-status").hidden && !document.querySelector("#create").disabled');
   if (!await evaluate('window.startupCommands.length === 0 && !document.querySelector("dialog[open]")')) {
     fail('The address check should only read local status');

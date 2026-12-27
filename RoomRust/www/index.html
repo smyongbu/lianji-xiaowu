@@ -134,7 +134,10 @@
           </svg>
             房主公网测试（可选）
           </button>
-          <p id="ipv6-status" role="status" hidden>未检测到公网 IPv6。请检查路由器和 Windows 网卡是否启用了 IPv6。</p>
+          <p id="ipv6-status" role="status" hidden>
+            未检测到公网 IPv6
+            <button class="ipv6-help" type="button" aria-haspopup="dialog" aria-controls="guide">查看联机帮助</button>
+          </p>
         </div>
       </section>
     </div>
@@ -480,6 +483,10 @@
         <button id="join" class="primary" type="submit" disabled>加入</button>
       </div>
       <p id="join-offline" role="status" hidden>与本机服务连接中断，正在重试。</p>
+      <p id="join-ipv6" role="status" hidden>
+        未检测到公网 IPv6，请检查路由器和网卡设置。
+        <button class="plain ipv6-help" type="button" aria-haspopup="dialog" aria-controls="guide">查看联机帮助</button>
+      </p>
       <p id="address-error" role="alert" hidden></p>
       <p id="join-privacy" class="join-privacy">仅加入可信房间。联机时成员会交换公网 IPv6 地址。</p>
       <section id="join-history" aria-labelledby="history-title">
@@ -520,6 +527,7 @@
         <p id="copy-status" role="status"></p>
         <input id="check-url" readonly aria-label="临时验证链接" hidden>
       </div>
+    <button class="plain ipv6-help" id="access-help" type="button" aria-haspopup="dialog" aria-controls="guide" hidden>查看联机帮助</button>
     <div class="row" id="access-actions">
       <button class="secondary" id="access-dismiss">取消测试</button>
       <button class="primary" id="access-retry" hidden>重新测试</button>
@@ -668,7 +676,7 @@
           <small class="help-video-note">了解联机、语音和文件传输。</small>
         </span>
       </a>
-      <a href="https://www.bilibili.com/video/BV1apeGzREHQ/" target="_blank" rel="noopener noreferrer">
+      <a id="ipv6-tutorial" href="https://www.bilibili.com/video/BV1apeGzREHQ/" target="_blank" rel="noopener noreferrer">
         <img src="/help-ipv6.webp" width="160" height="90" alt="">
         <span>
           <span class="help-video-title">开通公网 IPv6 教程</span>
@@ -709,6 +717,7 @@
     <select id="scene" aria-label="预览场景">
       <option value="requests" data-role="host">房主 · 有人申请</option>
       <option value="home">首页 · 开始联机</option>
+      <option value="no-ipv6">首页 · 无公网 IPv6</option>
       <option value="checking" data-role="host">公网测试 · 等待确认</option>
       <option value="check-expired" data-role="host">公网测试 · 超时</option>
       <option value="empty" data-role="host">房主 · 等待加入</option>

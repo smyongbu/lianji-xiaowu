@@ -1336,6 +1336,7 @@ const accessDialog = byId('access-dialog');
 let accessError = '';
 function displayAccess(mode, message = '') {
   accessDialog.dataset.result = mode;
+  setText('access-title', mode === 'failed' ? '房主公网测试未通过' : '房主公网测试');
   const missing = !state?.address && mode === 'failed';
   const udp = state?.diagnostics?.udp;
   const note = missing ? '请检查网络和路由器是否已启用 IPv6。'
@@ -1346,7 +1347,7 @@ function displayAccess(mode, message = '') {
   setText('access-note', phoneTimeout ? timeoutHint : note);
   setText('access-result', phoneTimeout ? '' : message);
   setText('access-dismiss', mode === 'waiting' ? '取消测试' : '关闭');
-  byId('access-retry').hidden = mode !== 'failed';
+  byId('access-help').hidden = byId('access-retry').hidden = mode !== 'failed';
   if (!accessDialog.open) accessDialog.showModal();
 }
 
@@ -1452,7 +1453,7 @@ function render(data) {
     displayAccess('waiting', data.phase === 'starting' ? permissionHint : '');
   } else if (data.phase === 'idle' || data.phase === 'error') {
     showPanel('home');
-    byId('ipv6-status').hidden = !!data.address;
+    byId('ipv6-status').hidden = byId('join-ipv6').hidden = !!data.address;
     if (accessDialog.open && accessDialog.dataset.result === 'waiting') {
       if (data.phase === 'error') {
         accessError = data.message;
@@ -1528,6 +1529,7 @@ function setupDemo() {
   function loadScene(name, address = friend, nickname = nicknameInput.value.trim()) {
     selectScene(name === 'check-passed' ? 'home' : name);
     room = { phase: 'idle', address: own, ip: '', peers: [], transfers: [], sent: 0, received: 0, nickname };
+    if (name === 'no-ipv6') room.address = '';
     const recovered = name === 'recovered';
     if (recovered) name = 'member';
     if (['requests', 'empty', 'full', 'member', 'incoming', 'paused', 'voice', 'managed-files'].includes(name)) {
@@ -2141,7 +2143,16 @@ byId('copy').addEventListener('click', async () => {
     toast('地址已选中，请按 Ctrl + C 复制。');
   }
 });
-byId('help').addEventListener('click', () => byId('guide').showModal());
+function openGuide(highlightIPv6 = false) {
+  const tutorial = byId('ipv6-tutorial');
+  tutorial.classList.toggle('recommended', highlightIPv6);
+  byId('guide').showModal();
+  if (highlightIPv6) tutorial.focus();
+}
+byId('help').addEventListener('click', () => openGuide());
+for (const button of document.querySelectorAll('.ipv6-help')) {
+  button.addEventListener('click', () => openGuide(true));
+}
 const contactStatus = byId('contact-status');
 byId('guide').addEventListener('close', () => { contactStatus.textContent = ''; });
 for (const button of document.querySelectorAll('#guide [data-copy]')) {

@@ -427,8 +427,13 @@ input::placeholder{color:#9195aa}
 #ipv6-status {
   grid-column: 2;
   align-self: start;
-  margin: clamp(14px, 3cqh, 22px) 0 0;
-  padding: 8px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 12px;
+  margin-top: 20px;
+  padding: 2px 6px;
   border: 1px solid #e4b987;
   border-radius: 10px;
   color: #ffebc6;
@@ -437,6 +442,10 @@ input::placeholder{color:#9195aa}
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+.ipv6-help { text-decoration: underline; text-underline-offset: 3px; }
+.ipv6-help:hover { text-decoration-thickness: 2px; }
+#join-ipv6 { color: var(--warning); }
+#access-help { display: flex; margin-inline: auto; }
 #test-access .icon { width: 18px; height: 18px; }
 #test-access:enabled:hover { color: #251b40; background: #ffe4ad; }
 @container entrance (max-width: 440px) {
@@ -865,6 +874,7 @@ input[type=range]{min-width:0}
   text-decoration: none;
   border-radius: 10px;
 }
+#ipv6-tutorial.recommended { outline: 2px solid var(--deep); outline-offset: 5px; }
 .help-videos img {
   display: block;
   width: 100%;
