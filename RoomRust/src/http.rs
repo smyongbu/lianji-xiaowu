@@ -148,6 +148,10 @@ async fn asset(State(state): State<Server>, req: Request) -> Response {
             "image/webp",
             include_bytes!("../www/help-bridge-room.webp"),
         ),
+        "/wechat-collection.png" => (
+            "image/png",
+            include_bytes!("../www/wechat-collection.png"),
+        ),
         "/help-ipv6.webp" => (
             "image/webp",
             include_bytes!("../www/help-ipv6.webp"),

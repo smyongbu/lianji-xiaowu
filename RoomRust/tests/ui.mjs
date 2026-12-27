@@ -173,13 +173,16 @@ try {
         note.clientHeight > 0 && note.scrollWidth <= note.clientWidth;
     });
     if (!noteFits) fail('IPv6 tutorial note missing or clipped at ' + width);
+    await waitUntil('document.querySelector("#guide .help-sponsor-code img")?.naturalWidth === 1118');
     const contacts = await runInPage(() => {
       const section = document.querySelector('#guide .help-contact');
       const links = [...section.querySelectorAll('a')];
-      return links.length === 3 &&
+      const code = section.querySelector('.help-sponsor-code').getBoundingClientRect();
+      const numbers = section.querySelector('.help-number').parentElement.getBoundingClientRect();
+      return links.length === 1 &&
         links[0].href === 'https://qm.qq.com/q/Q9hFYo4u8S' &&
-        links[1].href === 'https://space.bilibili.com/333407150' &&
-        links[2].href === 'https://sponsor.215656.xyz/#projects' &&
+        code.width >= 135 && code.height === code.width &&
+        (code.left >= numbers.right || code.top >= numbers.bottom) &&
         links.every(link => link.target === '_blank' && link.relList.contains('noopener') &&
           link.relList.contains('noreferrer') && link.getBoundingClientRect().width > 0) &&
         [...section.querySelectorAll('.help-number')].every(row => row.scrollWidth <= row.clientWidth);

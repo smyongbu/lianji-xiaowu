@@ -852,6 +852,10 @@ input[type=range]{min-width:0}
 #guide a:hover .help-video-title{text-decoration:underline}
 #guide a:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 .help-contact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
   border-top: 1px solid var(--line);
   padding-top: 12px;
   font-size: 14px;
@@ -867,16 +871,35 @@ input[type=range]{min-width:0}
 .help-number button { padding: 0 6px; font-size: 13px; }
 .help-number button:hover { background: var(--soft); }
 .help-number a { margin-left: auto; padding: 6px 0; }
-.help-links { display: flex; gap: 12px; margin-top: 12px; }
-.help-links a {
-  flex: 1;
-  padding: 9px 4px;
+.help-sponsor {
+  margin: 0;
   text-align: center;
-  background: var(--soft);
-  border-radius: 10px;
-  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
 }
-.help-links a:hover { color: var(--link-hover); }
+.help-sponsor-code {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 135px;
+  height: 135px;
+  margin: 0 auto 6px;
+  border-radius: 10px;
+  background: white;
+}
+/* 沿用官网收款码的取景范围，保留四周白边。 */
+.help-sponsor-code img {
+  position: absolute;
+  width: 193.43%;
+  max-width: none;
+  height: auto;
+  left: -46.54%;
+  top: -59.17%;
+  clip-path: inset(24% 26% 41%);
+}
+@media (max-width: 500px) {
+  .help-contact { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
 @media (max-width: 400px) {
   .help-number { gap: 6px; }
   .help-number > span:first-child { width: 42px; }

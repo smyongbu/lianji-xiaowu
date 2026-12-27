@@ -44,8 +44,6 @@ fn open_help_link(url: &tauri::Url) {
         "https://www.bilibili.com/video/BV1MsUyzyEJS/"
             | "https://www.bilibili.com/video/BV1apeGzREHQ/"
             | "https://qm.qq.com/q/Q9hFYo4u8S"
-            | "https://space.bilibili.com/333407150"
-            | "https://sponsor.215656.xyz/#projects"
     ) {
         return;
     }
