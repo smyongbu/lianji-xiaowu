@@ -5,9 +5,15 @@ const roomTalk = (() => {
   const text = new TextEncoder();
   const decode = new TextDecoder();
   const [CHAT, LISTEN, SPEAK, LEAVE, AUDIO] = [1, 2, 3, 4, 5];
-  const FILTER = 7, CLEAR = 8;
+  const FILTER = 7, CLEAR = 8, IMAGE = 10;
+  const maxImageBytes = 256 * 1024;
+  const maxHistoryImages = 12;
+  const maxClipboardBytes = 20 * 1024 * 1024;
   const members = new Map(), playback = new Map();
   const log = el('chat-log'), input = el('chat-input'), panel = el('chat-panel');
+  const viewer = el('chat-image-viewer'), fullImage = el('chat-image-full');
+  const imageUrls = new Map();
+  let imageDraft, imageRevision = 0, preparingImage = false, canSendImage = false;
   let running = false, ready = false, preview = false, intro = 0, unread = 0;
   let socket, retry, self, context, stream, capture, source, attempt = 0;
   let joining = false, pendingMic = false, loaded = false, inCall = false;
@@ -25,7 +31,8 @@ const roomTalk = (() => {
     el('chat-count').textContent = unread > 99 ? '99+' : String(unread);
     el('chat-readonly').hidden = canWrite;
     input.disabled = el('emoji-toggle').disabled = !ready || !canWrite;
-    el('chat-send').disabled = input.disabled || !input.value.trim();
+    el('chat-send').disabled = input.disabled || preparingImage ||
+      !(input.value.trim() || (canSendImage && imageDraft));
     el('voice-join').hidden = inCall;
     el('voice-join').disabled = !ready || !canJoin || joining;
     el('voice-join-label').textContent = !canJoin ? '语音受限' : joining ? '正在加入…' :
@@ -81,17 +88,65 @@ const roomTalk = (() => {
     if (followTail && !panel.hidden) log.scrollTop = log.scrollHeight;
   }).observe(log);
 
+  function releaseImage(row) {
+    const url = imageUrls.get(row);
+    if (!url) return;
+    if (fullImage.getAttribute('src') === url) viewer.close();
+    URL.revokeObjectURL(url);
+    imageUrls.delete(row);
+  }
+
+  function clearMessages() {
+    for (const row of imageUrls.keys()) releaseImage(row);
+    log.replaceChildren();
+  }
+
+  viewer.addEventListener('close', () => {
+    if (!viewer.open) fullImage.removeAttribute('src');
+  });
+
   function addMessage(number, name, message, replay = false) {
     const tail = log.scrollHeight - log.scrollTop - log.clientHeight < 32;
     const row = document.createElement('p');
     const sender = document.createElement('bdi');
     sender.textContent = name;
     if (number === self) row.className = 'mine';
-    const bubble = document.createElement('span');
-    bubble.textContent = message;
-    row.append(sender, bubble);
+    row.append(sender);
+    if (message instanceof Blob) {
+      if (imageUrls.size >= maxHistoryImages) {
+        const oldestImage = imageUrls.keys().next().value;
+        releaseImage(oldestImage);
+        oldestImage.remove();
+      }
+      const url = URL.createObjectURL(message);
+      imageUrls.set(row, url);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chat-image';
+      button.setAttribute('aria-label', name + '的图片，点击放大');
+      const image = document.createElement('img');
+      image.alt = '聊天图片';
+      image.loading = 'lazy';
+      image.src = url;
+      image.onload = () => {
+        if (followTail && !panel.hidden) log.scrollTop = log.scrollHeight;
+      };
+      button.append(image);
+      button.onclick = () => {
+        fullImage.src = url;
+        viewer.showModal();
+      };
+      row.append(button);
+    } else {
+      const bubble = document.createElement('span');
+      bubble.textContent = message;
+      row.append(bubble);
+    }
     log.append(row);
-    if (log.children.length > 80) log.firstElementChild.remove();
+    if (log.children.length > 80) {
+      releaseImage(log.firstElementChild);
+      log.firstElementChild.remove();
+    }
     if (panel.hidden && !replay && number !== self) unread++;
     if (tail || number === self || replay) log.scrollTop = log.scrollHeight;
     refresh();
@@ -204,7 +259,7 @@ const roomTalk = (() => {
       button.disabled = !ready && !manage;
       button.classList.toggle('filtered', !!mask);
       button.title = (manage ? '成员权限 · ' : '') +
-        ['音量与屏蔽设置', '已屏蔽文字消息', '已屏蔽语音', '已屏蔽文字和语音'][mask];
+        ['音量与屏蔽设置', '已屏蔽聊天消息', '已屏蔽语音', '已屏蔽聊天消息和语音'][mask];
     }
     if (options.open) {
       el('friend-mute').disabled = el('friend-block').disabled = el('friend-reset').disabled = !ready;
@@ -404,7 +459,7 @@ const roomTalk = (() => {
       intro = size;
       filters.clear();
       ready = true;
-      log.replaceChildren();
+      clearMessages();
       notice();
       refresh();
       return;
@@ -419,7 +474,7 @@ const roomTalk = (() => {
       return;
     }
     if (kind === CLEAR) {
-      log.replaceChildren();
+      clearMessages();
       unread = 0;
       intro = 0;
       refresh();
@@ -431,13 +486,17 @@ const roomTalk = (() => {
       if (seat === 5) { setPermissions(canWrite, false); return; }
       if (seat === 2 || (seat === 3 && inCall && !members.has(self))) endCall(false);
       notice(seat === 2 ? '已在另一个窗口加入语音。' :
-        seat === 3 ? '发送太快，请稍后再试。' : '消息无效，请检查内容。');
+        seat === 3 ? '发送太快，请稍后再试。' :
+        seat === 7 ? '图片未发送，其他图片或传输任务仍在处理，请稍后再试。' :
+        seat === 8 ? '房主版本暂不支持聊天图片，可通过文件传输发送。' : '消息无效，请检查内容。');
       return;
     }
     const name = seat === self ? '我' : decode.decode(bytes.subarray(3, 3 + size)) ||
       (seat === 1 ? '房主' : '成员 ' + seat);
-    if (kind === CHAT) {
-      addMessage(seat, name, decode.decode(bytes.subarray(3 + size)), intro > 0);
+    if (kind === CHAT || kind === IMAGE) {
+      const body = bytes.subarray(3 + size);
+      const content = kind === IMAGE ? new Blob([body], { type: 'image/jpeg' }) : decode.decode(body);
+      addMessage(seat, name, content, intro > 0);
       if (intro) intro--;
       return;
     }
@@ -448,14 +507,18 @@ const roomTalk = (() => {
   }
 
   function send(kind, data = new Uint8Array()) {
-    if (!ready || (kind === CHAT && !canWrite) || (!canJoin && [LISTEN, SPEAK, AUDIO].includes(kind))) return false;
+    if (!ready || ((kind === CHAT || kind === IMAGE) && !canWrite) ||
+        (kind === IMAGE && !canSendImage) || (!canJoin && [LISTEN, SPEAK, AUDIO].includes(kind))) return false;
     if (preview) {
       if (kind === FILTER || kind === CLEAR) receive([kind, ...data]);
       else if (kind === CHAT) addMessage(self, '我', decode.decode(data));
+      else if (kind === IMAGE) addMessage(self, '我', new Blob([data], { type: 'image/jpeg' }));
       else if (kind !== AUDIO) receive(new Uint8Array([kind, self, 0]));
       return true;
     }
-    if (socket?.readyState !== WebSocket.OPEN || (kind === AUDIO && socket.bufferedAmount > 5120)) return false;
+    if (socket?.readyState !== WebSocket.OPEN ||
+        (kind === AUDIO && socket.bufferedAmount > 5120) ||
+        (kind === IMAGE && socket.bufferedAmount > maxImageBytes)) return false;
     const frame = new Uint8Array(1 + data.length);
     frame[0] = kind;
     frame.set(data, 1);
@@ -496,7 +559,7 @@ const roomTalk = (() => {
     if (canWrite === write && canJoin === voice) return;
     canWrite = write;
     canJoin = voice;
-    input.placeholder = write ? '和房间里的朋友聊聊' : '暂时无法发言';
+    input.placeholder = write ? '和房间里的朋友聊聊，可粘贴图片' : '暂时无法发言';
     if (!write) showEmoji(false);
     if (!voice && (joining || inCall)) endCall(false);
     else refresh();
@@ -616,6 +679,11 @@ const roomTalk = (() => {
     }
     peers = next;
     const hosting = data.phase === 'hosting';
+    const supportsImages = demo || data.chatImages === true;
+    if (canSendImage !== supportsImages) {
+      canSendImage = supportsImages;
+      refresh();
+    }
     setPermissions(hosting || data.memberTextAllowed !== false, hosting || data.memberVoiceAllowed !== false);
     if (demo && hosting) {
       for (const seat of members.keys()) {
@@ -671,7 +739,9 @@ const roomTalk = (() => {
     intro = unread = 0;
     input.value = '';
     setPermissions(true, true);
-    log.replaceChildren();
+    canSendImage = false;
+    clearDraftImage();
+    clearMessages();
     showView('members');
   }
 
@@ -704,16 +774,101 @@ const roomTalk = (() => {
   for (const [view, { button }] of Object.entries(views)) {
     button.onclick = () => showView(view);
   }
+  function setDraftImage(draft) {
+    if (imageDraft) URL.revokeObjectURL(imageDraft.url);
+    imageDraft = draft;
+    const thumbnail = el('chat-attachment-image');
+    if (draft) thumbnail.src = draft.url;
+    else thumbnail.removeAttribute('src');
+    el('chat-attachment').hidden = !draft;
+    refresh();
+  }
+
+  function clearDraftImage() {
+    imageRevision++;
+    preparingImage = false;
+    setDraftImage(null);
+  }
+
+  async function encodeClipboardImage(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) throw new Error('无法准备图片。');
+      for (const [edge, quality] of [[1600, .86], [1600, .66], [1200, .7], [900, .64], [640, .56]]) {
+        const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const compressed = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (compressed?.type === 'image/jpeg' && compressed.size <= maxImageBytes) return compressed;
+      }
+      throw new Error('图片太大，请裁剪后再粘贴。');
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  input.addEventListener('paste', async event => {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const file = Array.from(clipboard.files).find(file => file.type.startsWith('image/')) ??
+      Array.from(clipboard.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    if (!ready || !canWrite) return;
+    if (!canSendImage) {
+      notice('房主版本暂不支持聊天图片，可通过文件传输发送。');
+      return;
+    }
+    if (file.size > maxClipboardBytes) {
+      notice('粘贴的图片不能超过 20 MB，请裁剪后再试。');
+      return;
+    }
+    const revision = ++imageRevision;
+    preparingImage = true;
+    notice('正在准备图片…');
+    refresh();
+    try {
+      const compressed = await encodeClipboardImage(file);
+      const bytes = new Uint8Array(await compressed.arrayBuffer());
+      if (revision !== imageRevision) return;
+      if (canWrite && canSendImage) setDraftImage({ bytes, url: URL.createObjectURL(compressed) });
+      notice();
+    } catch (error) {
+      if (revision === imageRevision) notice(error.message || '无法读取粘贴的图片。');
+    } finally {
+      if (revision === imageRevision) {
+        preparingImage = false;
+        refresh();
+      }
+    }
+  });
+
+  el('chat-attachment-remove').onclick = () => {
+    clearDraftImage();
+    notice();
+    input.focus();
+  };
   input.oninput = refresh;
   el('chat-form').onsubmit = event => {
     event.preventDefault();
-    const message = input.value.trim();
-    if (message && send(CHAT, text.encode(message))) {
-      showEmoji(false);
-      input.value = '';
-      input.focus();
-      refresh();
+    if (preparingImage || input.disabled) return;
+    if (imageDraft && canSendImage) {
+      if (!send(IMAGE, imageDraft.bytes)) {
+        notice('聊天连接或发送队列繁忙，请稍后再发。');
+        return;
+      }
+      clearDraftImage();
     }
+    const message = input.value.trim();
+    if (message && send(CHAT, text.encode(message))) input.value = '';
+    showEmoji(false);
+    input.focus();
+    refresh();
   };
   el('voice-join').onclick = join;
   el('mic-toggle').onclick = toggleMic;

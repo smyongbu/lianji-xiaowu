@@ -2247,7 +2247,7 @@ function setupPreview() {
   const reopen = byId('reopen');
   byId('minimize').setAttribute('aria-label', '最小化预览');
   maximize.setAttribute('aria-label', '最大化预览');
-  byId('close-window').setAttribute('aria-label', '关闭预览，保留本地服务');
+  byId('close-window').title = '关闭预览，保留本地服务';
   bar.hidden = false;
 
   function toggleSize() {

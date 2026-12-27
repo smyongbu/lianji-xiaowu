@@ -1,6 +1,13 @@
 use super::*;
 use std::time::Instant;
 
+pub(super) mod image;
+use image::{IMAGE, IMAGE_SUPPORT};
+
+pub(crate) const MAX_TALK_INPUT: usize = image::MAX_BYTES + 1;
+const MAX_HISTORY_BYTES: usize = 2 * 1024 * 1024;
+const MAX_HISTORY_IMAGES: usize = 12;
+
 const TALK: u8 = 5;
 const TEXT: u8 = 1;
 const LISTEN: u8 = 2;
@@ -20,6 +27,10 @@ pub(super) struct Chat {
     voice: BTreeMap<u8, u8>,
     rates: BTreeMap<u8, Rate>,
     history: VecDeque<Vec<u8>>,
+    history_bytes: usize,
+    image_peers: HashSet<u8>,
+    input_images: BTreeMap<u8, image::Incoming>,
+    last_image: Option<Instant>,
 }
 
 struct Rate {
@@ -60,6 +71,24 @@ impl Rate {
 }
 
 impl Chat {
+    fn remember(&mut self, frame: Vec<u8>) {
+        if frame[0] == IMAGE
+            && self.history.iter().filter(|item| item[0] == IMAGE).count() >= MAX_HISTORY_IMAGES
+        {
+            if let Some(index) = self.history.iter().position(|item| item[0] == IMAGE) {
+                if let Some(oldest) = self.history.remove(index) {
+                    self.history_bytes -= oldest.len();
+                }
+            }
+        }
+        while self.history.len() >= 80 || self.history_bytes + frame.len() > MAX_HISTORY_BYTES {
+            let Some(oldest) = self.history.pop_front() else { break; };
+            self.history_bytes -= oldest.len();
+        }
+        self.history_bytes += frame.len();
+        self.history.push_back(frame);
+    }
+
     fn local(&mut self, frame: Vec<u8>) {
         // A stalled view reconnects and receives the latest state and history.
         self.views.retain(|_, v| v.try_send(frame.clone()).is_ok());
@@ -90,6 +119,7 @@ fn valid_talk(kind: u8, body: &[u8]) -> bool {
                 && std::str::from_utf8(body)
                     .is_ok_and(|message| !message.trim().is_empty() && valid_string(message, 300))
         }
+        IMAGE => image::is_chat_jpeg(body),
         LISTEN | SPEAK | LEAVE => body.is_empty(),
         AUDIO => body.len() == 640, // 20 ms of mono PCM16 at 16 kHz.
         _ => false,
@@ -132,7 +162,7 @@ impl Room {
         let _view = View(&self.state, view);
         let from_user = async {
             while let Some(packet) = input.recv().await {
-                if packet.len() > 1024 {
+                if packet.len() > MAX_TALK_INPUT {
                     break;
                 }
                 self.state.lock().from_local(view, &packet);
@@ -172,7 +202,7 @@ impl State {
         }
         let peer = self.members.get(&seat);
         match kind {
-            TEXT => self.text && peer.is_none_or(|m| m.text),
+            TEXT | IMAGE => self.text && peer.is_none_or(|m| m.text),
             LISTEN | SPEAK | AUDIO => self.voice && peer.is_none_or(|m| m.voice),
             _ => true,
         }
@@ -195,8 +225,19 @@ impl State {
         self.members[&seat].link.as_ref().unwrap().reliable(policy);
     }
 
+    pub(super) fn supports_chat_images(&self) -> bool {
+        self.seat == HOST || self.chat.image_peers.contains(&HOST)
+    }
+
+    pub(super) fn advertise_chat_images(&self, seat: u8) {
+        if let Some(link) = self.members.get(&seat).and_then(|m| m.link.as_ref()) {
+            link.reliable(vec![TALK, IMAGE_SUPPORT, 0]);
+        }
+    }
+
     pub(super) fn add_voice_peer(&mut self, seat: u8) {
         self.apply_talk_policy(seat);
+        self.advertise_chat_images(seat);
         let link = self.members[&seat].link.as_ref().unwrap();
         for (&other, &mode) in &self.chat.voice {
             link.reliable(vec![TALK, mode, other]);
@@ -208,6 +249,8 @@ impl State {
             self.chat.local(describe(LEAVE, seat, name, &[]));
         }
         self.chat.rates.remove(&seat);
+        self.chat.image_peers.remove(&seat);
+        self.chat.input_images.remove(&seat);
         if self.chat.filters.remove(&seat).is_some() {
             self.chat.local(vec![FILTER, seat, 0]);
         }
@@ -230,17 +273,26 @@ impl State {
             }
             [CLEAR] => {
                 self.chat.history.clear();
+                self.chat.history_bytes = 0;
                 self.chat.local(vec![CLEAR]);
             }
             [kind, body @ ..] if valid_talk(*kind, body) => {
                 if !self.permits(self.seat, *kind) {
                     if *kind != AUDIO {
                         self.chat
-                            .push(view, vec![ERROR, if *kind == TEXT { 4 } else { 5 }]);
+                            .push(view, vec![ERROR, if matches!(*kind, TEXT | IMAGE) { 4 } else { 5 }]);
                     }
                     return;
                 }
                 match *kind {
+                    IMAGE => {
+                        if !self.supports_chat_images() {
+                            self.chat.push(view, vec![ERROR, 8]);
+                        } else if !self.submit_image(body) {
+                            self.chat.push(view, vec![ERROR, 7]);
+                        }
+                        return;
+                    }
                     LISTEN | SPEAK => {
                         if self.chat.listener.is_some_and(|other| other != view) {
                             self.chat.push(view, vec![ERROR, 2]);
@@ -287,10 +339,89 @@ impl State {
         }
     }
 
+    fn submit_image(&mut self, jpeg: &[u8]) -> bool {
+        if self.seat == HOST {
+            self.relay_image(HOST, jpeg)
+        } else {
+            self.members.get(&HOST).and_then(|member| member.link.as_ref())
+                .is_some_and(|link| image::enqueue(std::iter::once(link), 0, jpeg))
+        }
+    }
+
+    fn relay_image(&mut self, seat: u8, jpeg: &[u8]) -> bool {
+        if self.chat.last_image.is_some_and(|last| last.elapsed() < SECOND) {
+            return false;
+        }
+        let links = self.members.iter().filter_map(|(other, member)| {
+            if member.ready && self.chat.image_peers.contains(other) {
+                member.link.as_ref()
+            } else {
+                None
+            }
+        });
+        if !image::enqueue(links, seat, jpeg) {
+            return false;
+        }
+        self.chat.last_image = Some(Instant::now());
+        self.deliver(IMAGE, seat, jpeg);
+        true
+    }
+
+    fn receive_image(&mut self, from: u8, seat: u8, frame: &[u8]) {
+        if !self.chat.image_peers.contains(&from) {
+            return;
+        }
+        let hosting = self.seat == HOST;
+        let sender = if hosting {
+            if seat != 0 || !self.permits(from, IMAGE) {
+                self.chat.input_images.remove(&from);
+                return;
+            }
+            from
+        } else {
+            if seat != self.seat && !self.members.contains_key(&seat) {
+                return;
+            }
+            seat
+        };
+        let [index, last, chunk @ ..] = frame else { return; };
+        if *index == 0 {
+            self.chat.input_images.insert(sender, image::Incoming::default());
+        }
+        let Some(image) = self.chat.input_images.get_mut(&sender) else { return; };
+        if !image.push(*index, *last, chunk) {
+            self.chat.input_images.remove(&sender);
+            return;
+        }
+        if *last == 0 {
+            return;
+        }
+        let Some(jpeg) = self.chat.input_images.remove(&sender).and_then(image::Incoming::finish) else {
+            return;
+        };
+        if hosting {
+            if !self.relay_image(sender, &jpeg) {
+                if let Some(link) = self.members.get(&sender).and_then(|m| m.link.as_ref()) {
+                    link.lossy(vec![TALK, ERROR, 0, 7], QUEUE);
+                }
+            }
+        } else {
+            self.deliver(IMAGE, sender, &jpeg);
+        }
+    }
+
     pub(super) fn receive_talk(&mut self, from: u8, packet: &[u8]) {
         let [TALK, kind, seat, body @ ..] = packet else {
             return;
         };
+        if *kind == IMAGE_SUPPORT && *seat == 0 && body.is_empty() {
+            self.chat.image_peers.insert(from);
+            return;
+        }
+        if *kind == IMAGE {
+            self.receive_image(from, *seat, body);
+            return;
+        }
         if self.seat == HOST {
             if *seat == 0 && valid_talk(*kind, body) && self.permits(from, *kind) {
                 self.distribute(*kind, from, body);
@@ -306,6 +437,8 @@ impl State {
             }
         } else if packet == [TALK, ERROR, 0] {
             self.chat.local(vec![ERROR, 3]);
+        } else if packet == [TALK, ERROR, 0, 7] {
+            self.chat.local(vec![ERROR, 7]);
         } else if (*seat == self.seat || self.members.contains_key(seat)) && valid_talk(*kind, body)
         {
             self.deliver(*kind, *seat, body);
@@ -357,7 +490,7 @@ impl State {
     // Local filters never change what the host relays to other players.
     fn deliver(&mut self, kind: u8, seat: u8, body: &[u8]) {
         let flags = self.chat.filters.get(&seat).copied().unwrap_or_default();
-        if kind == TEXT && flags & 1 != 0 {
+        if matches!(kind, TEXT | IMAGE) && flags & 1 != 0 {
             return;
         }
         if kind == AUDIO {
@@ -375,11 +508,8 @@ impl State {
             return;
         }
         let frame = describe(kind, seat, self.name(seat), body);
-        if kind == TEXT {
-            if self.chat.history.len() >= 80 {
-                self.chat.history.pop_front();
-            }
-            self.chat.history.push_back(frame.clone());
+        if matches!(kind, TEXT | IMAGE) {
+            self.chat.remember(frame.clone());
         } else if kind == LEAVE {
             self.chat.voice.remove(&seat);
         } else {

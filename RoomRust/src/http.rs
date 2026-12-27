@@ -104,7 +104,7 @@ async fn authorize(State(state): State<Server>, req: Request, next: Next) -> Res
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    let csp=format!("default-src 'self'; connect-src 'self' ws://{}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'",state.authority);
+    let csp=format!("default-src 'self'; img-src 'self' blob:; connect-src 'self' ws://{}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'",state.authority);
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_str(&csp).unwrap(),
@@ -218,7 +218,7 @@ async fn talk(State(s): State<Server>, ws: WebSocketUpgrade) -> Response {
     let Ok((room, _)) = s.controller.active() else {
         return StatusCode::CONFLICT.into_response();
     };
-    ws.protocols([format!("br-{}",s.token)]).max_message_size(1024).max_frame_size(1024)
+    ws.protocols([format!("br-{}",s.token)]).max_message_size(crate::room::MAX_TALK_INPUT).max_frame_size(crate::room::MAX_TALK_INPUT)
         .on_upgrade(move|mut socket|async move{
             let (tx,input)=mpsc::channel(64);
             let (output,mut rx)=mpsc::channel(160);

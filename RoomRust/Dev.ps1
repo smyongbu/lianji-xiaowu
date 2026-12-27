@@ -108,6 +108,14 @@ function Get-LocalSourceDirectory {
     return $snapshot
 }
 
+function Assert-PortableLoaderLayout([string]$Binary) {
+    $bin = Get-Item -LiteralPath $Binary
+    $loader = Join-Path $bin.DirectoryName 'WebView2Loader.dll'
+    if (Test-Path -LiteralPath $loader) {
+        throw "便携版 EXE 同目录存在 WebView2Loader.dll。请用 -BuildDirectory 指定干净的构建目录：$($bin.DirectoryName)"
+    }
+}
+
 function Assert-WindowChrome([string]$Binary) {
     $exe = Get-Item -LiteralPath $Binary
     $check = Start-Process -WindowStyle Hidden -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList '--check-window-chrome' -PassThru
@@ -117,7 +125,13 @@ function Assert-WindowChrome([string]$Binary) {
             throw '标题栏验收超时。'
         }
         if ($check.ExitCode -ne 0) {
-            throw "标题栏验收失败（退出码 $($check.ExitCode)）。请检查 Windows 边框和网页标题栏。"
+            $reason = switch ($check.ExitCode) {
+                1 { '系统边框或网页标题栏不符合要求' }
+                2 { '网页未完成加载' }
+                4 { 'EXE 运行时加载了 WebView2Loader.dll' }
+                default { '验收窗口初始化失败' }
+            }
+            throw "标题栏验收失败（退出码 $($check.ExitCode)）。$reason。"
         }
         Write-Host 'PASS WINDOW_CHROME'
     } finally { $check.Dispose() }
@@ -262,7 +276,9 @@ try {
             cargo build --locked --release --bin BridgeRoom --target $target
             if ($LASTEXITCODE) { throw '便携版编译失败。' }
             $bin = Join-Path $env:CARGO_TARGET_DIR "$target\release\BridgeRoom.exe"
+            Assert-PortableLoaderLayout $bin
             Assert-WindowChrome $bin
+            Write-Host 'PASS PORTABLE_WEBVIEW_LOADER'
             Write-Host "便携版可执行文件：$bin"
         }
         'UI' {

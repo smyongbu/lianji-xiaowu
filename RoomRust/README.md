@@ -29,9 +29,9 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Dev.ps1 -Task Release
 ```
 
-脚本以隐藏窗口启动刚编译的 EXE，检查系统标题栏已关闭，且应用标题、主题开关和三个窗口按钮都在同一行。必须看到 `PASS WINDOW_CHROME` 才能继续交付。在回归检查失败或页面未就绪时，脚本以非零状态退出。
+脚本以隐藏窗口启动刚编译的 EXE，检查系统标题栏已关闭，且应用标题、主题开关和三个窗口按钮都在同一行。必须看到 `PASS WINDOW_CHROME` 和 `PASS PORTABLE_WEBVIEW_LOADER` 才能继续交付。后者要求启动 WebView2 后进程未加载 `WebView2Loader.dll`，且 EXE 同目录无此文件。在回归检查失败或页面未就绪时，脚本以非零状态退出。
 
-把脚本输出的 `BridgeRoom.exe` 复制为发布目录根下的 `联机小屋.exe`，再把同次构建生成的 `tap` 文件夹整体复制到发布根目录。运行前需要系统已安装 WebView2 Runtime。昵称、主题和文件接收设置沿用 `%LOCALAPPDATA%\BridgeRoom` 下的数据。
+从本次构建目录只取脚本输出的 `BridgeRoom.exe` 和同次生成的 `tap` 文件夹，放入新的便携版目录。EXE 可重命名为 `联机小屋.exe`。MSVC 便携版的加载器已静态链接，EXE 同目录须无 `WebView2Loader.dll`，脚本发现该文件时会停止。构建缓存有残留时，可以用 `-BuildDirectory` 指定干净的缓存目录。运行仍需要系统安装 WebView2 Runtime。昵称、主题和文件接收设置沿用 `%LOCALAPPDATA%\BridgeRoom` 下的数据。
 
 ## 游戏联机回归
 

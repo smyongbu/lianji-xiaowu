@@ -54,8 +54,8 @@ type "%LANLOG%"
 echo FAIL GAME_LAN - a required test failed or did not run.
 exit /b 1
 :build
-cargo build --locked --manifest-path "%MANIFEST%"
-goto end
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Dev.ps1" -Task Build -BuildDirectory "%CARGO_TARGET_DIR%"
+exit /b %ERRORLEVEL%
 :missing
 echo Install Rust or set BRIDGEROOM_TOOLROOT to the portable Rust tool directory.
 exit /b 1

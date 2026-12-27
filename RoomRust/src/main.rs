@@ -1,36 +1,52 @@
 #![windows_subsystem = "windows"]
 use anyhow::{Context, Result};
-use bridge_room::{controller::Controller, http::{self, WindowAction}, platform};
+use bridge_room::{
+    controller::Controller,
+    http::{self, WindowAction},
+    platform,
+};
 use serde_json::{json, Value};
 use std::{
-    sync::{atomic::{AtomicBool, Ordering}, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 use tauri::{Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 
 fn main() {
-    if let Err(e) = run() {
-        let message = format!("{e:#}");
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let check_chrome = args.iter().any(|arg| arg == "--check-window-chrome");
+    let error = match run(&args, check_chrome) {
+        Ok(0) => return,
+        Ok(code) => std::process::exit(code),
+        Err(error) => error,
+    };
+    let message = format!("{error:#}");
+    if check_chrome {
         eprintln!("{message}");
-        if let Some(dir) = dirs::data_local_dir().map(|p| p.join("BridgeRoom")) {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(dir.join("last-error-rust.txt"), &message);
-        }
-        #[cfg(windows)]
-        if !std::env::args().any(|s| matches!(s.as_str(), "--adapter" | "--no-browser" | "--check-window-chrome")) {
-            use windows_sys::Win32::UI::WindowsAndMessaging::*;
-            let msg: Vec<u16> = message.encode_utf16().chain([0]).collect();
-            unsafe {
-                MessageBoxW(
-                    std::ptr::null_mut(),
-                    msg.as_ptr(),
-                    windows_sys::core::w!("联机小屋"),
-                    MB_OK | MB_ICONERROR,
-                );
-            }
-        }
-        std::process::exit(1);
+        std::process::exit(3);
     }
+    eprintln!("{message}");
+    if let Some(dir) = dirs::data_local_dir().map(|p| p.join("BridgeRoom")) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("last-error-rust.txt"), &message);
+    }
+    #[cfg(windows)]
+    if !args.iter().any(|s| matches!(s.as_str(), "--adapter" | "--no-browser")) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let msg: Vec<u16> = message.encode_utf16().chain([0]).collect();
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                msg.as_ptr(),
+                windows_sys::core::w!("联机小屋"),
+                MB_OK | MB_ICONERROR,
+            );
+        }
+    }
+    std::process::exit(1);
 }
 fn open_help_link(url: &tauri::Url) {
     use std::ptr::null;
@@ -121,7 +137,9 @@ fn listen_for_activation(
 
 fn handle_window_action(window: &tauri::WebviewWindow, action: WindowAction) -> Result<Value> {
     match action {
-        WindowAction::SetTheme { .. } => unreachable!("handled during window startup"),
+        WindowAction::SetTheme { dark, .. } => {
+            let _ = window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+        }
         WindowAction::MinimizeWindow => window.minimize()?,
         WindowAction::ToggleWindowMaximized => {
             let maximized = !window.is_maximized()?;
@@ -141,10 +159,8 @@ fn handle_window_action(window: &tauri::WebviewWindow, action: WindowAction) -> 
     Ok(json!({}))
 }
 
-fn run() -> Result<()> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+fn run(args: &[String], check_chrome: bool) -> Result<i32> {
     let headless = args.iter().any(|s| s == "--no-browser");
-    let check_chrome = args.iter().any(|s| s == "--check-window-chrome");
     anyhow::ensure!(!check_chrome || args.len() == 1, "标题栏检查必须单独运行");
     let check_profile = check_chrome.then(tempfile::tempdir).transpose()?;
     #[cfg(windows)]
@@ -153,7 +169,7 @@ fn run() -> Result<()> {
     } else {
         match claim_window()? {
             Some(event) => Some(event),
-            None => return Ok(()),
+            None => return Ok(0),
         }
     };
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -162,10 +178,11 @@ fn run() -> Result<()> {
     #[cfg(windows)]
     if args.first().is_some_and(|s| s == "--adapter") {
         anyhow::ensure!(args.len() == 3, "网卡启动参数无效");
-        return rt.block_on(platform::windows::worker(
+        rt.block_on(platform::windows::worker(
             args[1].parse()?,
             args[2].parse()?,
-        ));
+        ))?;
+        return Ok(0);
     }
     #[cfg(windows)]
     platform::PLATFORM
@@ -204,7 +221,7 @@ fn run() -> Result<()> {
             WindowAction::SetTheme { .. } => Ok(json!({})),
             _ => anyhow::bail!("浏览器预览没有桌面窗口。"),
         }))?;
-        return Ok(());
+        return Ok(0);
     }
     let service = controller.clone();
     let startup = controller.clone();
@@ -217,19 +234,28 @@ fn run() -> Result<()> {
             let first_show = shown.clone();
             handle.spawn(http::serve(listener, service, move |action| {
                 let window = app_handle.get_webview_window("main").context("桌面窗口未就绪")?;
-                if let WindowAction::SetTheme { dark, ready, titlebar_visible } = &action {
-                    let _ = window.set_theme(Some(if *dark { Theme::Dark } else { Theme::Light }));
-                    if *ready && !first_show.swap(true, Ordering::Relaxed) {
+                if let WindowAction::SetTheme { ready: true, titlebar_visible, .. } = &action {
+                    if !first_show.swap(true, Ordering::Relaxed) {
                         if check_chrome {
                             // Smoke-test the real artifact with its WebView hidden from the desktop.
+                            #[cfg(all(windows, target_env = "msvc"))]
+                            {
+                                use windows_sys::{core::w, Win32::System::LibraryLoader::GetModuleHandleW};
+
+                                if !unsafe { GetModuleHandleW(w!("WebView2Loader.dll")) }.is_null() {
+                                    app_handle.exit(4);
+                                    return Ok(json!({}));
+                                }
+                            }
                             let pass = window.is_decorated().is_ok_and(|decorated| !decorated)
                                 && *titlebar_visible;
                             app_handle.exit(if pass { 0 } else { 1 });
                             return Ok(json!({}));
                         }
+                        let result = handle_window_action(&window, action)?;
                         window.show()?;
+                        return Ok(result);
                     }
-                    return Ok(json!({}));
                 }
                 handle_window_action(&window, action)
             }));
@@ -284,9 +310,7 @@ fn run() -> Result<()> {
         })
         .build(tauri::generate_context!())?;
     if check_chrome {
-        let code = app.run_return(|_, _| {});
-        anyhow::ensure!(code == 0, "标题栏验收失败（退出码 {code}，1 表示标题栏异常，2 表示页面未就绪）");
-        return Ok(());
+        return Ok(app.run_return(|_, _| {}));
     }
     app.run(move |_, event| {
         if matches!(
@@ -296,5 +320,5 @@ fn run() -> Result<()> {
             controller.stop()
         }
     });
-    Ok(())
+    Ok(0)
 }

@@ -34,7 +34,8 @@ async function connect() {
   let port;
   for (let i = 0; i < 150; ++i) {
     if (edgeError) throw edgeError;
-    if (edge.exitCode !== null) throw Error('Headless Edge exited with code ' + edge.exitCode);
+    // On Windows the launcher can exit successfully after handing off to a non-elevated process.
+    if (edge.exitCode !== null && edge.exitCode !== 0) throw Error('Headless Edge exited with code ' + edge.exitCode);
     try {
       const content = await readFile(join(profile, 'DevToolsActivePort'), 'utf8');
       port = Number(content.split('\n')[0].trim());
@@ -482,6 +483,39 @@ try {
     await waitUntil('document.querySelector("#feedback").textContent === ""');
   }
   console.log('Expired approval and rejection notifications cleared.');
+  active = 'chat-image-paste';
+  await scene('requests');
+  await click('#chat-toggle');
+  const pasteImage = () => runInPage(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 24;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#7658e4';
+    ctx.fillRect(0, 0, 48, 24);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([png], 'clipboard.png', { type: 'image/png' }));
+    document.querySelector('#chat-input').dispatchEvent(new ClipboardEvent('paste', {
+      clipboardData, bubbles: true, cancelable: true
+    }));
+  });
+  await pasteImage();
+  await waitUntil('!document.querySelector("#chat-attachment").hidden && !document.querySelector("#chat-send").disabled');
+  if (await evaluate('!!document.querySelector("#chat-log .chat-image")')) fail('Pasting sent the image before confirmation');
+  await click('#chat-attachment-remove');
+  await waitUntil('document.querySelector("#chat-attachment").hidden && document.querySelector("#chat-send").disabled');
+  await pasteImage();
+  await waitUntil('!document.querySelector("#chat-send").disabled');
+  await click('#chat-send');
+  await waitUntil('document.querySelector("#chat-attachment").hidden && document.querySelector("#chat-log .chat-image img")?.naturalWidth === 48');
+  await click('#chat-log .chat-image');
+  await waitUntil('document.querySelector("#chat-image-viewer").open && document.querySelector("#chat-image-full").naturalWidth === 48');
+  await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+  await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+  await waitUntil('!document.querySelector("#chat-image-viewer").open');
+  console.log('Clipboard image draft, remove, send and full-image viewer passed.');
+
   active = 'missing-ipv6-help';
   await scene('no-ipv6');
   await waitUntil('!document.querySelector("#ipv6-status").hidden && document.querySelector("#create").disabled');

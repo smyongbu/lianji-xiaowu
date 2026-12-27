@@ -127,6 +127,43 @@ async fn nickname_policy_and_voice() {
 }
 
 #[tokio::test]
+async fn chat_image_relay_obeys_text_permissions() {
+    let (host, port) = host().await;
+    let (alice, _) = admit(&host, port, "小麦").await;
+    let (bob, _) = admit(&host, port, "阿岚").await;
+    for room in [&alice, &bob] {
+        wait(room, |s| s["chatImages"] == true && s["peers"].as_array().unwrap().len() == 2).await;
+    }
+
+    let (sender, mut own) = open_chat(alice.clone()).await;
+    let (bob_input, mut received) = open_chat(bob.clone()).await;
+    let (_host_input, mut hosted) = open_chat(host.clone()).await;
+    // Bob's first chat message follows his capability announcement on the same TLS link.
+    bob_input.send(vec![1, b'!']).await.unwrap();
+    for view in [&mut own, &mut received, &mut hosted] {
+        assert_eq!(next(view).await[0], 1);
+    }
+    // A padded JPEG header exercises framing and reassembly across TLS packets.
+    let mut image = vec![10, 0xff, 0xd8, 0xff, 0xe0, 0x50, 0x02];
+    image.extend([0u8; 0x5000]);
+    image.extend([0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]);
+    image.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xff, 0xd9]);
+    sender.send(image.clone()).await.unwrap();
+    for view in [&mut own, &mut received, &mut hosted] {
+        let delivered = next(view).await;
+        assert_eq!(delivered[0], 10);
+        assert!(delivered.ends_with(&image[1..]));
+    }
+
+    host.command(&json!({"action":"blockMemberText"})).unwrap();
+    wait(&alice, |s| s["memberTextAllowed"] == false).await;
+    sender.send(image).await.unwrap();
+    assert_eq!(next(&mut own).await, [6, 4]);
+    assert!(timeout(Duration::from_millis(100), received.recv()).await.is_err());
+    host.stop();
+}
+
+#[tokio::test]
 async fn direct_files_fallback_and_host_controls() {
     let (host, port) = host().await;
     host.command(&json!({"action":"pauseRequests"})).unwrap();

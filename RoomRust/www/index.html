@@ -42,7 +42,7 @@
         <path class="restore-icon" d="M3.5 3.5v-2h7v7h-2m-7-5h7v7h-7z"/>
       </svg>
     </button>
-    <button class="caption-control" id="close-window" aria-label="关闭" title="关闭预览，保留本地服务">
+    <button class="caption-control" id="close-window" aria-label="关闭" title="关闭">
       <svg width="12" height="12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"/></svg>
     </button>
   </div>
@@ -225,11 +225,16 @@
           <div id="chat-log" role="log" aria-label="聊天消息" tabindex="0"></div>
           <div id="quick-emoji" role="group" aria-label="常用表情" hidden></div>
           <p id="chat-readonly" role="status" hidden>房主已限制你发言，仍可查看消息。</p>
+          <div id="chat-attachment" hidden>
+            <img id="chat-attachment-image" alt="待发送的图片">
+            <span>待发送的图片</span>
+            <button type="button" id="chat-attachment-remove" class="plain" aria-label="移除待发送图片">移除</button>
+          </div>
           <form id="chat-form">
             <button type="button" id="emoji-toggle" class="talk-tool" aria-expanded="false" aria-controls="quick-emoji" aria-label="选择表情" title="表情">
               <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10v.4M15 10v.4M8.5 14a4 4 0 0 0 7 0"/></svg>
             </button>
-            <input id="chat-input" maxlength="300" aria-label="发送房间消息" placeholder="和房间里的朋友聊聊" autocomplete="off" disabled>
+            <input id="chat-input" maxlength="300" aria-label="发送房间消息" placeholder="和房间里的朋友聊聊，可粘贴图片" autocomplete="off" disabled>
             <button type="button" id="chat-clear" class="talk-tool" aria-label="清空本机聊天记录" title="清空本机聊天记录" aria-haspopup="dialog" disabled>
               <svg class="talk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>
             </button>
@@ -399,7 +404,7 @@
               </div>
               <div class="permission-row">
                 <div>
-                  <label for="allow-member-text">发送文字消息</label>
+                  <label for="allow-member-text">发送聊天消息</label>
                   <p id="member-text-hint">关闭后仍可查看消息。</p>
                 </div>
                 <div class="setting">
@@ -557,7 +562,7 @@
       </div>
       <p id="peer-error" role="alert"></p>
       <section id="peer-permissions" role="tabpanel" aria-labelledby="peer-permissions-tab" hidden>
-        <label class="setting">发送文字消息
+        <label class="setting">发送聊天消息
           <span id="peer-text-scope" hidden>全员已关闭</span>
           <input id="allow-peer-text" type="checkbox" role="switch">
         </label>
@@ -577,8 +582,8 @@
         <label for="friend-volume">语音音量 <output id="friend-percent" for="friend-volume">100%</output></label>
         <input type="range" id="friend-volume" min="0" max="150" step="5" value="100">
         <label class="block-option"><input type="checkbox" id="friend-mute">屏蔽对方语音</label>
-        <label class="block-option"><input type="checkbox" id="friend-block">屏蔽对方文字消息</label>
-        <p>仅对你生效。屏蔽文字后仍保留已有消息。</p>
+        <label class="block-option"><input type="checkbox" id="friend-block">屏蔽对方聊天消息</label>
+        <p>仅对你生效。屏蔽后仍保留已有消息。</p>
       </section>
       <div class="row">
         <button type="button" class="plain" id="reset-peer-permissions" hidden>恢复默认</button>
@@ -587,6 +592,13 @@
       </div>
     </form>
   </dialog>
+  <dialog id="chat-image-viewer" aria-label="聊天图片">
+    <form method="dialog">
+      <button type="submit" class="secondary" autofocus>关闭</button>
+    </form>
+    <img id="chat-image-full" alt="聊天图片">
+  </dialog>
+
   <dialog id="clear-chat" aria-labelledby="clear-chat-title">
     <form method="dialog">
       <h2 id="clear-chat-title">清空聊天记录？</h2>

@@ -1,6 +1,12 @@
 fn main() -> std::io::Result<()> {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         use std::{env, fs, path::PathBuf};
+        let target_env = env::var("CARGO_CFG_TARGET_ENV");
+        if env::var("PROFILE").as_deref() == Ok("release") && target_env.as_deref() != Ok("msvc") {
+            return Err(std::io::Error::other(
+                "Windows 便携版须使用 MSVC 静态链接 WebView2 加载器。请用 Dev.ps1 -Task Release。",
+            ));
+        }
         println!("cargo:rerun-if-changed=tap");
         let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
         let dir = output
@@ -18,7 +24,7 @@ fn main() -> std::io::Result<()> {
         }
         // Some MinGW GCC builds inject default-manifest.o even for programs
         // with a manifest. Use the Tauri manifest (Common Controls v6) once.
-        if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        if target_env.as_deref() == Ok("gnu") {
             let compiler = env::var_os("RUSTC_LINKER").unwrap_or_else(|| "gcc".into());
             if let Ok(specs) = std::process::Command::new(compiler)
                 .arg("-dumpspecs")

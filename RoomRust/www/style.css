@@ -699,7 +699,7 @@ progress::-webkit-progress-value{background:var(--purple);border-radius:6px}
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  grid-template-rows: minmax(0, 1fr) repeat(4, auto);
   min-height: 0;
   flex: 1;
   border-top: 1px solid var(--line);
@@ -714,7 +714,7 @@ progress::-webkit-progress-value{background:var(--purple);border-radius:6px}
     margin: 0 0 10px 8px;
     padding: 10px 0 0 9px;
   }
-  #chat-panel > :is(#chat-form, #chat-readonly, #quick-emoji) { grid-column: 1 / -1; }
+  #chat-panel > :is(#chat-form, #chat-readonly, #quick-emoji, #chat-attachment) { grid-column: 1 / -1; }
   .voice-person { grid-template-columns: 28px minmax(0, 1fr) 30px; padding: 5px 6px; gap: 5px; }
   .voice-avatar { width: 28px; height: 28px; }
   .voice-name { font-size: 13px; }
@@ -737,6 +737,17 @@ progress::-webkit-progress-value{background:var(--purple);border-radius:6px}
 #chat-log .mine bdi{text-align:right}
 #chat-log .mine span{border-radius:14px 4px 14px 14px;background:var(--purple);color:white}
 #chat-form{border:1px solid var(--stroke);border-radius:15px;padding:7px}
+#chat-attachment {
+  display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 10px;
+  border:1px solid var(--stroke);border-radius:12px;color:var(--muted);
+}
+#chat-attachment img{width:46px;height:42px;object-fit:contain;border-radius:6px}
+#chat-attachment-remove{margin-inline-start:auto;flex:none}
+.chat-image{display:block;max-width:100%;padding:3px;border-radius:12px;background:var(--chat-bubble);cursor:zoom-in}
+.chat-image img{display:block;max-width:min(100%, 280px);max-height:200px;object-fit:contain;border-radius:9px}
+#chat-image-viewer{width:fit-content;max-width:94vw;padding:12px}
+#chat-image-viewer form{display:flex;justify-content:flex-end;margin-bottom:8px}
+#chat-image-full{display:block;max-width:min(85vw, 1440px);max-height:76vh;object-fit:contain}
 #chat-form .icon,#chat-form .talk-icon{width:21px;height:21px}
 #chat-input{height:36px;font-size:14px}
 #quick-emoji{display:flex;gap:2px;flex-wrap:wrap;padding:4px 0 10px;max-height:78px;overflow:auto}

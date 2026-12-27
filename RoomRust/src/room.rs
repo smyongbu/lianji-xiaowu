@@ -33,6 +33,7 @@ use uuid::Uuid;
 type Shared = Arc<Mutex<State>>;
 type Stream = TlsStream<TcpStream>;
 const HOST: u8 = 1;
+pub(crate) use talk::MAX_TALK_INPUT;
 pub(crate) const MAX_AVATAR: u8 = 11;
 const CAPACITY: u8 = 16;
 const QUEUE: usize = 512;
@@ -271,6 +272,7 @@ impl Room {
             "memberFileTasks":s.file_task_status(),
             "acceptingRequests":(s.phase == "hosting").then_some(s.accepting),
             "memberFilesAllowed":s.files,"memberTextAllowed":s.text,"memberVoiceAllowed":s.voice,
+            "chatImages":s.supports_chat_images(),
         })
     }
 
@@ -539,6 +541,7 @@ async fn receive(r: &mut (impl AsyncRead + Unpin)) -> Result<Vec<u8>> {
     ensure!(
         n <= 1518
             || data[0] == TAG
+            || talk::image::valid_wire_frame(&data)
             || (matches!(data[0], 0 | 6) && n <= 1 + CAPACITY as usize * (24 + 72 + 82)),
         "收到超长数据包。"
     );
@@ -836,6 +839,7 @@ async fn join(shared: &Shared, address: Ipv6Addr, port: u16, avatar: u8) -> Resu
         s.direct = direct;
         s.update_roster(&roster)?;
         s.members.get_mut(&HOST).context("缺少房主。")?.link = Some(link);
+        s.advertise_chat_images(HOST);
         s.code.clear();
         s.phase = "joined";
     }
