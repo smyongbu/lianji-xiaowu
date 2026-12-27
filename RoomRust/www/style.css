@@ -844,13 +844,43 @@ input[type=range]{min-width:0}
 #file-dialog.file-drag-over .file-pickers{outline:2px solid var(--purple);outline-offset:-1px;background:var(--soft)}
 #file-selection{color:var(--ink)}
 #guide form{margin-bottom:13px}
-#guide a{display:grid;grid-template-columns:clamp(80px,23vw,120px) minmax(0,1fr) auto;align-items:center;gap:12px;border-top:1px solid var(--line);padding:12px 0;color:var(--deep);font-weight:500;text-decoration:none}
+#guide > a{display:grid;grid-template-columns:clamp(80px,23vw,120px) minmax(0,1fr) auto;align-items:center;gap:12px;border-top:1px solid var(--line);padding:12px 0;color:var(--deep);font-weight:500;text-decoration:none}
 #guide a img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:8px;background:var(--soft)}
 #guide .help-video-title{display:block;overflow-wrap:anywhere}
 #guide .help-video-note{display:block;margin-top:4px;color:var(--muted);font-size:13px;font-weight:400;line-height:1.5}
 #guide .help-video-note time{white-space:nowrap}
 #guide a:hover .help-video-title{text-decoration:underline}
 #guide a:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+.help-contact {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 14px;
+}
+.help-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.help-number > span:first-child { width: 48px; color: var(--muted); }
+.help-number > span[id] { user-select: all; }
+.help-number button { padding: 0 6px; font-size: 13px; }
+.help-number button:hover { background: var(--soft); }
+.help-number a { margin-left: auto; padding: 6px 0; }
+.help-links { display: flex; gap: 12px; margin-top: 12px; }
+.help-links a {
+  flex: 1;
+  padding: 9px 4px;
+  text-align: center;
+  background: var(--soft);
+  border-radius: 10px;
+  font-weight: 500;
+}
+.help-links a:hover { color: var(--link-hover); }
+@media (max-width: 400px) {
+  .help-number { gap: 6px; }
+  .help-number > span:first-child { width: 42px; }
+}
 
 /* Browser frame and simulation controls */
 .preview body{display:flex;flex-direction:column;min-height:100dvh;background:var(--preview-bg)}

@@ -2142,6 +2142,22 @@ byId('copy').addEventListener('click', async () => {
   }
 });
 byId('help').addEventListener('click', () => byId('guide').showModal());
+const contactStatus = byId('contact-status');
+byId('guide').addEventListener('close', () => { contactStatus.textContent = ''; });
+for (const button of document.querySelectorAll('#guide [data-copy]')) {
+  button.addEventListener('click', async () => {
+    const number = byId(button.dataset.copy);
+    const label = button.dataset.copy === 'contact-qq' ? 'QQ 号' : '群号';
+    try {
+      await navigator.clipboard.writeText(number.textContent);
+      contactStatus.textContent = label + '已复制';
+    } catch {
+      window.getSelection().selectAllChildren(number);
+      contactStatus.textContent = label + '已选中，请按 Ctrl + C 复制。';
+    }
+  });
+}
+
 async function startInterface() {
   if (window.chrome?.webview) {
     showPanel('home');

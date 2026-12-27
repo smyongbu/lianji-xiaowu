@@ -32,7 +32,7 @@ fn main() {
         std::process::exit(1);
     }
 }
-fn open_help_video(url: &tauri::Url) {
+fn open_help_link(url: &tauri::Url) {
     use std::ptr::null;
     use windows_sys::{
         core::w,
@@ -43,6 +43,9 @@ fn open_help_video(url: &tauri::Url) {
         url.as_str(),
         "https://www.bilibili.com/video/BV1MsUyzyEJS/"
             | "https://www.bilibili.com/video/BV1apeGzREHQ/"
+            | "https://qm.qq.com/q/Q9hFYo4u8S"
+            | "https://space.bilibili.com/333407150"
+            | "https://sponsor.215656.xyz/#projects"
     ) {
         return;
     }
@@ -59,7 +62,7 @@ fn open_help_video(url: &tauri::Url) {
         )
     };
     if result as isize <= 32 {
-        eprintln!("无法打开联机帮助视频，Windows 返回 {}", result as isize);
+        eprintln!("无法打开联机帮助链接，Windows 返回 {}", result as isize);
     }
 }
 
@@ -243,7 +246,7 @@ fn run() -> Result<()> {
                 .min_inner_size(350., 400.)
                 .on_navigation(move |url| url.origin() == origin)
                 .on_new_window(|url, _| {
-                    open_help_video(&url);
+                    open_help_link(&url);
                     tauri::webview::NewWindowResponse::Deny
                 })
                 .center();

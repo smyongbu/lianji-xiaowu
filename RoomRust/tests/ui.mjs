@@ -145,7 +145,7 @@ try {
     const links = await runInPage(() => {
       const guide = document.querySelector('#guide');
       if (!guide.open || guide.querySelector('details') || guide.scrollWidth > guide.clientWidth) return [];
-      return [...guide.querySelectorAll('a')].filter(link =>
+      return [...guide.querySelectorAll(':scope > a')].filter(link =>
         link.getBoundingClientRect().width > 0 &&
         link.target === '_blank' && link.relList.contains('noopener') &&
         link.relList.contains('noreferrer')
@@ -173,7 +173,31 @@ try {
         note.clientHeight > 0 && note.scrollWidth <= note.clientWidth;
     });
     if (!noteFits) fail('IPv6 tutorial note missing or clipped at ' + width);
-    await click('#guide button');
+    const contacts = await runInPage(() => {
+      const section = document.querySelector('#guide .help-contact');
+      const links = [...section.querySelectorAll('a')];
+      return links.length === 3 &&
+        links[0].href === 'https://qm.qq.com/q/Q9hFYo4u8S' &&
+        links[1].href === 'https://space.bilibili.com/333407150' &&
+        links[2].href === 'https://sponsor.215656.xyz/#projects' &&
+        links.every(link => link.target === '_blank' && link.relList.contains('noopener') &&
+          link.relList.contains('noreferrer') && link.getBoundingClientRect().width > 0) &&
+        [...section.querySelectorAll('.help-number')].every(row => row.scrollWidth <= row.clientWidth);
+    });
+    if (!contacts) fail('Contact links or layout at ' + width);
+    // Keep these checks isolated from the system clipboard.
+    await runInPage(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { async writeText(value) { this.copied = value; } }
+      });
+    });
+    await click('[data-copy="contact-qq"]');
+    await waitUntil('navigator.clipboard.copied === "1522903672" && document.querySelector("#contact-status").textContent === "QQ 号已复制"');
+    await click('[data-copy="contact-group"]');
+    await waitUntil('navigator.clipboard.copied === "1134415941" && document.querySelector("#contact-status").textContent === "群号已复制"');
+    await runInPage(() => { delete navigator.clipboard; });
+    await click('#guide form button');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
   }
   await choose("dark");
