@@ -164,6 +164,15 @@ try {
         links[1][0] !== 'https://www.bilibili.com/video/BV1apeGzREHQ/' ||
         links[1][1] !== '开通公网 IPv6 教程' ||
         links[1][2] !== '/help-ipv6.webp') fail('Unexpected help links at ' + width);
+    const noteFits = await runInPage(() => {
+      const link = document.querySelector('#guide a[href*="BV1apeGzREHQ"]');
+      const note = link.querySelector('.help-video-note');
+      const title = link.querySelector('.help-video-title');
+      return note?.textContent === '房间成员（非房主）看到 1:40 即可。' &&
+        note.getBoundingClientRect().top >= title.getBoundingClientRect().bottom &&
+        note.clientHeight > 0 && note.scrollWidth <= note.clientWidth;
+    });
+    if (!noteFits) fail('IPv6 tutorial note missing or clipped at ' + width);
     await click('#guide button');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
   }
