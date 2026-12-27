@@ -148,7 +148,9 @@ footer{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13p
   #theme-picker button { width: 26px; }
 }
 
-#help{margin-left:auto;color:inherit;font-weight:400}
+#help,#cleanup-network{color:inherit;font-weight:400}
+#help{margin-left:auto}
+#cleanup-network:hover:enabled{text-decoration:underline}
 #help:hover{color:var(--deep)}
 #service{display:flex;align-items:center;gap:9px}
 #service::before{content:"";width:7px;height:7px;border-radius:50%;background:#ee8853;box-shadow:0 0 0 3px #ee885322}
@@ -289,7 +291,7 @@ input::placeholder{color:#9195aa}
     text-shadow: 0 1px 4px #060923;
   }
   & #service::before { box-shadow: 0 0 0 3px #ffffff20; }
-  & #help { text-shadow: inherit; }
+  & :is(#help,#cleanup-network) { text-shadow: inherit; }
   & #help:hover { color: #ffeac1; }
 }
 #home:has(#choose:not([hidden])) {
@@ -842,9 +844,9 @@ input[type=range]{min-width:0}
 #file-dialog.file-drag-over .file-pickers{outline:2px solid var(--purple);outline-offset:-1px;background:var(--soft)}
 #file-selection{color:var(--ink)}
 #guide form{margin-bottom:13px}
-#guide details{border-top:1px solid var(--line);padding:12px 0}
-#guide summary{font-weight:500}
-#guide summary:hover,#guide details[open] summary{color:var(--deep)}
+#guide a{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:13px 0;color:var(--deep);font-weight:500;text-decoration:none}
+#guide a:hover{text-decoration:underline}
+#guide a:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 
 /* Browser frame and simulation controls */
 .preview body{display:flex;flex-direction:column;min-height:100dvh;background:var(--preview-bg)}

@@ -224,8 +224,9 @@ function controls() {
     node.disabled = locked;
   }
   byId('create').disabled = locked || !state?.address;
-  byId('cleanup-network-help').hidden = state?.networkCleanupSupported !== true;
-  byId('cleanup-network').disabled = locked || !!demoRequest || !['idle', 'error'].includes(state?.phase);
+  const cleanup = byId('cleanup-network');
+  cleanup.hidden = state?.networkCleanupSupported !== true || !['idle', 'error'].includes(state?.phase);
+  cleanup.disabled = locked || !!demoRequest;
   byId('test-access').disabled = byId('access-retry').disabled = locked;
   byId('access-close').disabled = byId('access-dismiss').disabled = !!pendingAction;
   byId('accept-requests').disabled = locked || state?.phase !== 'hosting';
@@ -1843,8 +1844,7 @@ async function poll() {
 }
 
 byId('cleanup-network').onclick = () => {
-  if (!window.confirm('移除联机小屋的专用网卡和防火墙规则？下次联机会重新创建网卡。')) return;
-  byId('guide').close();
+  if (!window.confirm('移除联机小屋的专用网卡和防火墙规则？系统 TAP 驱动会保留，下次联机会重新创建网卡。')) return;
   act('cleanupNetwork');
 };
 

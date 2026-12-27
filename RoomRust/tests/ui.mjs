@@ -136,6 +136,30 @@ try {
   }
   await size(1200,842);
   const choose = theme => click('[data-theme-choice='+theme+']');
+  active = 'help-videos';
+  for (const [theme, width] of [['dark', 1200], ['light', 350]]) {
+    await choose(theme);
+    await size(width, 842);
+    await click('#help');
+    const links = await runInPage(() => {
+      const guide = document.querySelector('#guide');
+      if (!guide.open || guide.querySelector('details') || guide.scrollWidth > guide.clientWidth) return [];
+      return [...guide.querySelectorAll('a')].filter(link =>
+        link.getBoundingClientRect().width > 0 &&
+        link.target === '_blank' && link.relList.contains('noopener') &&
+        link.relList.contains('noreferrer')
+      ).map(link => [link.href, link.textContent.trim()]);
+    });
+    if (links.length !== 2 ||
+        links[0][0] !== 'https://www.bilibili.com/video/BV1MsUyzyEJS/' ||
+        !links[0][1].includes('联机小屋介绍视频') ||
+        links[1][0] !== 'https://www.bilibili.com/video/BV1apeGzREHQ/' ||
+        !links[1][1].includes('开通公网 IPv6 教程')) fail('Unexpected help links at ' + width);
+    await click('#guide button');
+    if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
+  }
+  await choose("dark");
+  await size(1200, 842);
   async function check(name, theme) {
     await waitUntil('document.querySelector("#home-sky")?.naturalWidth>0 && document.querySelector("#theme-picker [aria-pressed=true]")?.dataset.themeChoice === '+JSON.stringify(theme));
     active = theme + "-" + name;

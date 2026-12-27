@@ -454,7 +454,8 @@
   <footer>
     <span id="service" role="status">正在准备</span>
     <button class="plain" id="stop" disabled>离开房间</button>
-    <button class="plain" id="help" aria-label="联机帮助" title="联机帮助">
+    <button class="plain" id="cleanup-network" type="button" hidden>清理联机组件</button>
+    <button class="plain" id="help" aria-label="联机帮助" title="联机帮助" aria-haspopup="dialog">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
         <circle cx="8" cy="8" r="6.6"/>
         <path stroke-linecap="round" d="M6 6.1a2 2 0 1 1 3.3 1.5Q8 8.4 8 9.2M8 11.5v.05"/>
@@ -659,86 +660,12 @@
         </svg>
       </button>
     </form>
-    <details name="topic" id="cleanup-network-help" hidden>
-      <summary>清理联机组件</summary>
-      <p>移除联机小屋创建的专用网卡及防火墙规则。系统 TAP 驱动会保留，下次联机会重新创建专用网卡。请先结束当前联机。</p>
-      <button class="plain" id="cleanup-network" type="button">清理联机组件</button>
-    </details>
-    <details name="topic">
-      <summary>怎么开房和加入？</summary>
-      <p>房主点「创建房间」，开房成功后将房间地址发给朋友。</p>
-      <p>朋友点「加入房间」，粘贴地址后点「加入」，把六位核对码发给房主。房主核对一致后点「允许」。</p>
-      <p>软件支持局域网广播搜房。在「房间成员」里看到对方后，大家再启动游戏。一人在游戏里创建局域网对局，其他人刷新列表加入。</p>
-    </details>
-    <details name="topic">
-      <summary>房主开房前怎么测试公网连接？</summary>
-      <p>在首页「创建房间」下方点「房主公网测试（可选）」。手机关闭 Wi-Fi，使用支持 IPv6 的移动数据扫码，在浏览器中点「确认测试」。只用自己电脑上的二维码，验证链接 3 分钟内有效，请勿转发。</p>
-      <p>手机会直接访问弹窗中显示的 TCP 端口。若打不开，请确认手机有 IPv6，并检查电脑和路由器是否允许该端口入站。超时后点「重新测试」。</p>
-      <p>房主可在开房前自测。加入朋友的房间无需测试。游戏的 UDP 直连情况会在朋友加入后单独显示。</p>
-    </details>
-    <details name="topic">
-      <summary>加入房间前怎么测试 IPv6？</summary>
-      <p>启动联机小屋时会检查本机有没有公网 IPv6 地址。只有本地 IPv6 或没有 IPv6 时，「加入房间」下方会显示提示。具体房间能否加入还取决于房主的网络和端口。</p>
-    </details>
-    <details name="topic">
-      <summary>自研直连是怎么联机的？</summary>
-      <p>房主开房后，朋友粘贴包含端口的完整房间地址申请加入。</p>
-      <p>自研直连使用 TAP 网卡，通过 IPv6 UDP 直接传输用 AES-GCM 加密的以太网帧。</p>
-      <p>如果你和一位朋友无法直连，软件会自动请房主转发你们之间的游戏数据，其他人的连接不变。直连恢复后自动切回。房主需要保持在线。</p>
-    </details>
-    <details name="topic">
-      <summary>游戏数据有加密吗？</summary>
-      <p>直接传送的游戏数据使用 AES-256-GCM 加密。经房主转发时，两段连接分别使用 TLS 加密，房主程序可以读取转发内容。请只加入可信房间。</p>
-    </details>
-    <details name="topic">
-      <summary>怎样看连接方式和延迟？</summary>
-      <p>成员列表会显示「直连」「房主转发」或「TCP 直连」。毫秒数是当前通路的往返延迟。与房主通过 TCP 加密通信时显示「TCP 直连」。</p>
-      <p>成员之间会交换联机用的公网 IPv6 地址，请只邀请信任的朋友。</p>
-    </details>
-    <details name="topic">
-      <summary>怎么暂停接收新申请或隐藏地址？</summary>
-      <p>打开导航中的「房间设置」。房主可以关闭「接收新申请」，已有申请仍可处理，在线成员不受影响。重新开房会恢复接收。</p>
-      <p>在「本机显示」里可隐藏房间地址和成员 IP，设置保存在本机。隐藏后房主仍能复制地址，传文件时可用成员编号区分同名朋友。</p>
-    </details>
-    <details name="topic">
-      <summary>房主怎么管理成员权限？</summary>
-      <p>在「房间设置」里，房主可以在「聊天」中管理全员发言和语音权限，在「文件传输」中管理成员互传。新成员也遵守这些设置，重新开房时默认全部允许。</p>
-      <p>点成员旁的「···」，可单独限制这个人本次入房的权限。全员开关和个人开关都开启时才可使用。全员权限重新开放后，个人限制仍保留。</p>
-      <p>关闭发言仍可看消息，关闭语音会退出通话，关闭成员互传不影响与房主收发文件。成员可以在相应设置页的「我的权限」中查看自己能用的功能。</p>
-    </details>
-    <details name="topic">
-      <summary>怎么聊天和说话？</summary>
-      <p>点「房间聊天」，输入消息后按回车发送。房间里的人都能看到。本机只在本次房间内保留最近 80 条消息，后来加入的朋友看不到之前的消息。</p>
-      <p>在「房间设置」的「聊天」里可以设置进房时打开聊天、未读提示、字号、语音播放音量和降噪。恢复默认只重置这些偏好。</p>
-      <p>点「加入语音」就能听。想说话时点「开麦」，按提示授权麦克风。点「静音」会关闭麦克风，仍能听到朋友。「退出语音」不会离开房间。</p>
-      <p>每人旁边的波形随声音变化。开麦时可切换「降噪」减少底噪。点喇叭可以暂停听所有人，你的麦克风状态不变。</p>
-      <p>点朋友旁的「···」或波形旁的喇叭，可调节这个人的音量，也可分别屏蔽语音和新消息。只影响本次房间，对方离开后重置。</p>
-      <p>语音经房主转发给通话中的朋友，软件不录音。连接中断或刷新后需要重新加入语音。</p>
-    </details>
-    <details name="topic">
-      <summary>怎么给朋友传文件？</summary>
-      <p>在「文件传输」页点「发送文件」并选择接收人，也可以在「房间成员」页点朋友旁边的「传文件」。选好文件后确认发送。对方同意后才开始传输，重名文件自动加序号。</p>
-      <p>在「房间设置」的「文件传输」里，可开关新文件请求，设置接收上限，并选择将「BridgeRoom 收到的文件」放在文档、桌面或下载目录中。选择「自定义路径」后，输入或浏览选择已有文件夹，点「应用」即可直接保存到该文件夹。续传沿用原任务的目录。</p>
-      <p>房主可在「文件传输」中关闭「成员互传文件」，停止成员之间的直连和转发。与房主收发文件不受影响。恢复后可从原任务继续传输。</p>
-      <p>「成员间发送方式」只影响你作为成员发给其他成员的新任务。选「仅房主转发」会跳过直连。</p>
-      <p>成员互传文件时默认优先尝试 IPv6 直连，连不上或直连中断时自动经房主转发。暂停、刷新或掉线后可重新进房，在「文件传输」里点原任务的「继续传输」，再选原文件。接收方需再次确认，未完成的分块保留 7 天。</p>
-    </details>
-    <details name="topic">
-      <summary>连不上或找不到房间？</summary>
-      <p>房间地址格式为 [公网 IPv6]:端口。只填 IPv6 时默认使用 41891。双方网络需要支持 IPv6 并且能互相访问。请房主重新复制地址，确认房间仍然开着。</p>
-      <p>如果一直显示房主转发，检查两端的 IPv6 网络能否互通 UDP。转发期间也可以继续联机。</p>
-      <p>游戏里搜不到对局？请核对游戏版本和网卡，进房后重新启动游戏，再刷新局域网列表。</p>
-      <p>游戏能选网卡时，选择 BridgeRoom 开头的网卡。只支持 IPX 的老游戏仍需要系统或游戏具备 IPX 支持。</p>
-    </details>
-    <details name="topic">
-      <summary>为什么 Windows 会请求授权？</summary>
-      <p>请双方使用同一版本。联机需要管理员权限，首次使用可能需要安装 TAP 虚拟网卡驱动。</p>
-      <p>房主用 TCP 接收连接，玩家间用 UDP 直连。两者优先使用 41891，端口不可用时自动换用空闲端口，传文件也会用到临时端口。离开后移除临时网卡和本次规则。</p>
-    </details>
-    <details name="topic">
-      <summary>怎么切换房主和成员？</summary>
-      <p>每台电脑一次只能进入一个房间。房主可以解散房间，返回首页后再加入朋友的房间。成员选「我来开房」会先离开原房间，再创建自己的房间。切换前会请你确认。</p>
-    </details>
+    <a href="https://www.bilibili.com/video/BV1MsUyzyEJS/" target="_blank" rel="noopener noreferrer">
+      联机小屋介绍视频<span aria-hidden="true">↗</span>
+    </a>
+    <a href="https://www.bilibili.com/video/BV1apeGzREHQ/" target="_blank" rel="noopener noreferrer">
+      开通公网 IPv6 教程<span aria-hidden="true">↗</span>
+    </a>
   </dialog>
 </div>
 <div class="preview-tools" hidden>

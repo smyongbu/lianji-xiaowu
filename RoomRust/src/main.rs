@@ -32,6 +32,37 @@ fn main() {
         std::process::exit(1);
     }
 }
+fn open_help_video(url: &tauri::Url) {
+    use std::ptr::null;
+    use windows_sys::{
+        core::w,
+        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    };
+
+    if !matches!(
+        url.as_str(),
+        "https://www.bilibili.com/video/BV1MsUyzyEJS/"
+            | "https://www.bilibili.com/video/BV1apeGzREHQ/"
+    ) {
+        return;
+    }
+
+    let address: Vec<u16> = url.as_str().encode_utf16().chain([0]).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            w!("open"),
+            address.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result as isize <= 32 {
+        eprintln!("无法打开联机帮助视频，Windows 返回 {}", result as isize);
+    }
+}
+
 // An auto-reset event both elects the GUI owner and queues activation during startup.
 // Windows drops the name when the last handle closes, even after a crash.
 #[cfg(windows)]
@@ -211,7 +242,10 @@ fn run() -> Result<()> {
                 .inner_size(924., 610.)
                 .min_inner_size(350., 400.)
                 .on_navigation(move |url| url.origin() == origin)
-                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .on_new_window(|url, _| {
+                    open_help_video(&url);
+                    tauri::webview::NewWindowResponse::Deny
+                })
                 .center();
             if let Some(dir) = check_directory {
                 builder = builder.data_directory(dir).focused(false);
