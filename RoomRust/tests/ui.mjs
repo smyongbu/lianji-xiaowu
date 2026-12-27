@@ -137,7 +137,7 @@ try {
   await size(1200,842);
   const choose = theme => click('[data-theme-choice='+theme+']');
   active = 'help-videos';
-  for (const [theme, width] of [['dark', 1200], ['light', 350]]) {
+  for (const [theme, width] of [['dark', 1200], ['light', 531], ['dark', 489], ['light', 350]]) {
     await choose(theme);
     await size(width, 842);
     await click('#help');
@@ -145,15 +145,20 @@ try {
     const links = await runInPage(() => {
       const guide = document.querySelector('#guide');
       if (!guide.open || guide.querySelector('details') || guide.scrollWidth > guide.clientWidth) return [];
-      return [...guide.querySelectorAll(':scope > a')].filter(link =>
+      const videos = [...guide.querySelectorAll('.help-videos a')];
+      const [first, second] = videos.map(link => link.getBoundingClientRect());
+      if (!second || (innerWidth > 530 ? second.left < first.right : second.top < first.bottom)) return [];
+      return videos.filter(link =>
         link.getBoundingClientRect().width > 0 &&
         link.target === '_blank' && link.relList.contains('noopener') &&
         link.relList.contains('noreferrer')
       ).map(link => {
         const title = link.querySelector('.help-video-title');
         const cover = link.querySelector('img');
-        if (!cover || !title || cover.getBoundingClientRect().right >= title.getBoundingClientRect().left ||
-            title.scrollWidth > title.clientWidth) return [];
+        if (!cover || !title || title.scrollWidth > title.clientWidth) return [];
+        const imageBox = cover.getBoundingClientRect();
+        const titleBox = title.getBoundingClientRect();
+        if (imageBox.right > titleBox.left && imageBox.bottom > titleBox.top) return [];
         return [link.href, title.textContent.trim(), cover.getAttribute('src')];
       });
     });
@@ -195,10 +200,14 @@ try {
         value: { async writeText(value) { this.copied = value; } }
       });
     });
+    const copyTop = () => evaluate('document.querySelector("#contact-group").getBoundingClientRect().top');
+    await evaluate('Promise.all(document.querySelector("#guide").getAnimations().map(animation => animation.finished))');
+    const beforeCopy = await copyTop();
     await click('[data-copy="contact-qq"]');
     await waitUntil('navigator.clipboard.copied === "1522903672" && document.querySelector("#contact-status").textContent === "QQ 号已复制"');
     await click('[data-copy="contact-group"]');
     await waitUntil('navigator.clipboard.copied === "1134415941" && document.querySelector("#contact-status").textContent === "群号已复制"');
+    if (Math.abs(await copyTop() - beforeCopy) > 1) fail('Copy feedback shifted contacts at ' + width);
     await runInPage(() => { delete navigator.clipboard; });
     await click('#guide form button');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
