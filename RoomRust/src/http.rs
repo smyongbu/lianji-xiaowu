@@ -144,6 +144,14 @@ async fn asset(State(state): State<Server>, req: Request) -> Response {
         "/favicon.ico" => ("image/x-icon", include_bytes!("../www/favicon.ico")),
         "/home-orbit.png" => ("image/png", include_bytes!("../www/home-orbit.png")),
         "/home-orbit-day.png" => ("image/png", include_bytes!("../www/home-orbit-day.png")),
+        "/help-bridge-room.webp" => (
+            "image/webp",
+            include_bytes!("../www/help-bridge-room.webp"),
+        ),
+        "/help-ipv6.webp" => (
+            "image/webp",
+            include_bytes!("../www/help-ipv6.webp"),
+        ),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     ([(header::CONTENT_TYPE, mime)], bytes).into_response()

@@ -141,6 +141,7 @@ try {
     await choose(theme);
     await size(width, 842);
     await click('#help');
+    await waitUntil('[...document.querySelectorAll("#guide a img")].filter(img => img.complete && img.naturalWidth > 0).length === 2');
     const links = await runInPage(() => {
       const guide = document.querySelector('#guide');
       if (!guide.open || guide.querySelector('details') || guide.scrollWidth > guide.clientWidth) return [];
@@ -148,13 +149,21 @@ try {
         link.getBoundingClientRect().width > 0 &&
         link.target === '_blank' && link.relList.contains('noopener') &&
         link.relList.contains('noreferrer')
-      ).map(link => [link.href, link.textContent.trim()]);
+      ).map(link => {
+        const title = link.querySelector('.help-video-title');
+        const cover = link.querySelector('img');
+        if (!cover || !title || cover.getBoundingClientRect().right >= title.getBoundingClientRect().left ||
+            title.scrollWidth > title.clientWidth) return [];
+        return [link.href, title.textContent.trim(), cover.getAttribute('src')];
+      });
     });
     if (links.length !== 2 ||
         links[0][0] !== 'https://www.bilibili.com/video/BV1MsUyzyEJS/' ||
-        !links[0][1].includes('联机小屋介绍视频') ||
+        links[0][1] !== '开启虚拟局域网，不用服务器注册登录，可以联机游戏传送文件等【B站AI创造公开赛】' ||
+        links[0][2] !== '/help-bridge-room.webp' ||
         links[1][0] !== 'https://www.bilibili.com/video/BV1apeGzREHQ/' ||
-        !links[1][1].includes('开通公网 IPv6 教程')) fail('Unexpected help links at ' + width);
+        links[1][1] !== '通过互联网直接连接访问家里的网络，开启外网IPV6访问' ||
+        links[1][2] !== '/help-ipv6.webp') fail('Unexpected help links at ' + width);
     await click('#guide button');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
   }

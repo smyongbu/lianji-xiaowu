@@ -844,8 +844,10 @@ input[type=range]{min-width:0}
 #file-dialog.file-drag-over .file-pickers{outline:2px solid var(--purple);outline-offset:-1px;background:var(--soft)}
 #file-selection{color:var(--ink)}
 #guide form{margin-bottom:13px}
-#guide a{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:13px 0;color:var(--deep);font-weight:500;text-decoration:none}
-#guide a:hover{text-decoration:underline}
+#guide a{display:grid;grid-template-columns:clamp(80px,23vw,120px) minmax(0,1fr) auto;align-items:center;gap:12px;border-top:1px solid var(--line);padding:12px 0;color:var(--deep);font-weight:500;text-decoration:none}
+#guide a img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:8px;background:var(--soft)}
+#guide .help-video-title{overflow-wrap:anywhere}
+#guide a:hover .help-video-title{text-decoration:underline}
 #guide a:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 
 /* Browser frame and simulation controls */
