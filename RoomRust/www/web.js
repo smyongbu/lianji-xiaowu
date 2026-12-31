@@ -934,7 +934,7 @@ function updateFiles(data) {
   byId('transfer-title').hidden = data.phase !== 'hosting';
   byId('file-empty').hidden = data.phase === 'hosting' || !!tasks.length;
   setText('file-empty-hint', !data.peers?.some(person => !person.pending && person.canSendFiles) ? '等待可接收文件的朋友加入房间。' :
-    '在「房间成员」里选择要传文件的朋友。');
+    '收发文件和续传任务都会显示在这里。');
   const count = managedCount + tasks.filter(job => activeFilePhases.includes(job.phase) || job.phase === 'paused').length;
   setText('file-count', String(count));
   byId('file-count').hidden = !count;

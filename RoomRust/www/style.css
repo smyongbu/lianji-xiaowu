@@ -610,6 +610,7 @@ input::placeholder{color:#9195aa}
 .talk-tool{width:32px;height:32px;flex:none;color:var(--muted)}
 .talk-tool:hover:enabled,.talk-tool[aria-expanded=true]{color:var(--deep);background:var(--lavender)}
 .peer-more::before{content:"";display:block;flex:none;width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:-6px 0,6px 0}
+.file-guide{color:var(--muted);font-size:14px;line-height:1.7}
 #empty,#file-empty{text-align:center;color:var(--muted);margin:56px auto 0;line-height:1.8}
 #file-empty h3{font-size:17px;color:var(--ink);margin-bottom:7px}
 #file-empty .icon{display:block;width:60px;height:60px;margin:0 auto 18px;stroke-width:1.1;color:#9085ef;fill:var(--lavender)}
