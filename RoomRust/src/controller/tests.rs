@@ -50,7 +50,7 @@ async fn session(port: u16, inbox: &Path, nickname: &str, host: Option<&Controll
         let mut session = client.0.lock();
         session.current = Some((room.clone(), files.clone()));
         session.task = Some(tokio::spawn(
-            async move { pump(&room, &files).await.unwrap() },
+            async move { pump(&room, &files, |_| {}).await.unwrap() },
         ));
     }
     if let Some(host) = host {

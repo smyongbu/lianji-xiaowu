@@ -190,7 +190,7 @@ async fn command(State(s): State<Server>, Json(body): Json<Value>) -> ApiResult 
             .map_err(fail)?;
         return Ok(Json(json!({"folder": folder})));
     }
-    if body["action"] == "setFileSettings" {
+    if body["action"] == "setFileSettings" || body["action"] == "setUsage" {
         let controller = s.controller.clone();
         tokio::task::spawn_blocking(move || controller.command(body))
             .await

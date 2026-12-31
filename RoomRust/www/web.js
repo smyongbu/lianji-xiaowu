@@ -1451,6 +1451,11 @@ byId('copy-check').addEventListener('click', async () => {
 });
 
 function render(data) {
+  const usage = byId('usage-enabled');
+  usage.checked = data.usageEnabled === true;
+  usage.disabled = !data.usageAvailable;
+  if (!data.usageAvailable) setText('usage-status', '使用统计可在桌面版中开启。');
+  else if (data.localUsage) setText('usage-status', '开发版仅发送到本机测试后台。');
   if (!state || !sameRoom(state, data)) {
     editingFolder = false;
     folderError('');
@@ -1936,7 +1941,9 @@ async function act(action, fields = {}, previousRoom = null) {
       catch { setOnline(false); }
     } else if (state) render(state);
     const message = error.message === 'Failed to fetch' ? '请求未完成，请检查本地服务。' : error.message;
-    if (action === 'resetPeerPermissions' || /^(allow|block)Peer/.test(action)) {
+    if (action === 'setUsage') {
+      setText('usage-status', '使用统计设置保存失败，请重试。');
+    } else if (action === 'resetPeerPermissions' || /^(allow|block)Peer/.test(action)) {
       if (peerDialog.open && peerDialog.dataset.peerId === fields.peerId) {
         setText('peer-error', message);
         peerDialog.scrollTop = 0;
@@ -2172,6 +2179,18 @@ byId('copy').addEventListener('click', async () => {
     toast('地址已选中，请按 Ctrl + C 复制。');
   }
 });
+byId('usage-enabled').onchange = async event => {
+  const input = event.currentTarget;
+  if (pendingAction || !online) {
+    input.checked = !!state?.usageEnabled;
+    setText('usage-status', '请稍后再试。');
+    return;
+  }
+  input.disabled = true;
+  setText('usage-status', '');
+  await act('setUsage', { enabled: input.checked });
+  input.disabled = !state?.usageAvailable;
+};
 function openGuide(highlightIPv6 = false) {
   const tutorial = byId('ipv6-tutorial');
   tutorial.classList.toggle('recommended', highlightIPv6);

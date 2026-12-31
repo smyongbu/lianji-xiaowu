@@ -38,16 +38,18 @@ struct Session {
     status: Value,
     task: Option<JoinHandle<()>>,
     generation: u64,
+    connected: bool,
     verified: Option<(Ipv6Addr, u16)>,
 }
 #[derive(Clone, Default)]
-pub struct Controller(Arc<Mutex<Session>>);
+pub struct Controller(Arc<Mutex<Session>>, crate::telemetry::Metrics);
 fn idle(message: &str) -> Value {
     json!({"phase":"idle","ip":"","message":message,"peers":[],"address":""})
 }
 
 impl Session {
     fn clear(&mut self) {
+        self.connected = false;
         self.generation = self.generation.wrapping_add(1);
         if let Some(handle) = self.task.take() {
             handle.abort()
@@ -60,9 +62,14 @@ impl Session {
     }
 }
 impl Controller {
+    pub fn metrics(&self) -> &crate::telemetry::Metrics {
+        &self.1
+    }
+
     pub fn stop(&self) {
         let mut session = self.0.lock();
         if session.status["phase"] != "maintenance" {
+            self.metrics().players(0, false);
             session.clear();
         }
     }
@@ -130,6 +137,9 @@ impl Controller {
                 .map(|a| a.to_string())
                 .unwrap_or_default());
         }
+        state["usageAvailable"] = json!(self.metrics().available());
+        state["localUsage"] = json!(cfg!(debug_assertions));
+        state["usageEnabled"] = json!(self.metrics().enabled());
         state["networkCleanupSupported"] = json!(cfg!(windows));
         state
     }
@@ -148,10 +158,30 @@ impl Controller {
         let action = cmd["action"].as_str().context("缺少操作")?;
         match action {
             "stop" | "quit" => self.stop(),
+            "setUsage" => {
+                let enabled = cmd["enabled"].as_bool().context("统计设置无效")?;
+                self.metrics().set(enabled)?;
+                if enabled {
+                    let session = self.0.lock();
+                    if let Some((room, _)) = &session.current {
+                        let current = room.status();
+                        if matches!(current["phase"].as_str(), Some("hosting" | "joined")) {
+                            if let Some(peers) = current["peers"].as_array() {
+                                self.metrics().players(player_count(peers), false);
+                            }
+                        }
+                    }
+                }
+            }
             #[cfg(windows)]
             "cleanupNetwork" => self.maintain_network(true)?,
             "create" | "join" | "testAccess" => {
-                let own = platform::preferred().context("没有可用的公网 IPv6。")?;
+                let Some(own) = platform::preferred() else {
+                    if action != "testAccess" {
+                        self.metrics().error("no_ipv6");
+                    }
+                    bail!("没有可用的公网 IPv6。");
+                };
                 let (address, port) = if action == "join" {
                     let remote = parse_room(cmd["address"].as_str().unwrap_or_default())?;
                     ensure!(own != remote.0, "不能加入自己的 IPv6 地址。");
@@ -179,6 +209,17 @@ impl Controller {
                         .await;
                     let mut session = controller.0.lock();
                     if session.generation == generation {
+                        if action != "testAccess" {
+                            controller.metrics().players(0, false);
+                            if result.is_err() {
+                                let code = match (session.connected, action.as_str()) {
+                                    (true, _) => "disconnect",
+                                    (_, "create") => "create",
+                                    _ => "join",
+                                };
+                                controller.metrics().error(code);
+                            }
+                        }
                         let diagnostics = session.status["diagnostics"].take();
                         session.task = None;
                         session.clear();
@@ -290,11 +331,22 @@ impl Controller {
             ensure!(session.generation == generation, "房间已结束");
             session.current = Some((room.clone(), files.clone()));
         }
-        pump(&room, &files).await
+        pump(&room, &files, |count| {
+            let mut session = self.0.lock();
+            if session.generation == generation {
+                self.metrics().players(count, !session.connected);
+                session.connected = true;
+            }
+        }).await
     }
 }
 
-async fn pump(room: &Room, files: &FileTransfers) -> Result<()> {
+fn player_count(peers: &[Value]) -> usize {
+    1 + peers.iter().filter(|p| p["pending"] == false).count()
+}
+
+async fn pump(room: &Room, files: &FileTransfers, mut players: impl FnMut(usize)) -> Result<()> {
+    let mut last_count = 0;
     loop {
         let status = room.status();
         match status["phase"].as_str() {
@@ -302,6 +354,11 @@ async fn pump(room: &Room, files: &FileTransfers) -> Result<()> {
             Some("idle") => return Ok(()),
             Some("joined" | "hosting") => {
                 let peers = status["peers"].as_array().context("名单不可用")?;
+                let count = player_count(peers);
+                if count != last_count {
+                    players(count);
+                    last_count = count;
+                }
                 files.check_peers(peers);
                 for _ in 0..32 {
                     let Some((frame, path)) = room.take_file() else {

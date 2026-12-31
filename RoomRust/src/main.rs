@@ -217,11 +217,17 @@ fn run(args: &[String], check_chrome: bool) -> Result<i32> {
     let port = listener.local_addr()?.port();
     let controller = Controller::default();
     if headless {
+        if development && args.iter().any(|s| s == "--local-usage") {
+            controller.metrics().start();
+        }
         rt.block_on(http::serve(listener, controller, |action| match action {
             WindowAction::SetTheme { .. } => Ok(json!({})),
             _ => anyhow::bail!("浏览器预览没有桌面窗口。"),
         }))?;
         return Ok(0);
+    }
+    if !check_chrome {
+        controller.metrics().start();
     }
     let service = controller.clone();
     let startup = controller.clone();
@@ -317,7 +323,10 @@ fn run(args: &[String], check_chrome: bool) -> Result<i32> {
             event,
             tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
         ) {
-            controller.stop()
+            controller.stop();
+            if matches!(event, tauri::RunEvent::Exit) {
+                controller.metrics().finish();
+            }
         }
     });
     Ok(0)
