@@ -812,12 +812,33 @@ async function uploadFile(job, entry) {
 
 const filePathLabels = { direct: '点对点直连', relay: '房主转发', host: '与房主连接' };
 
+const memberFileSpeedSamples = new WeakMap();
+
+function memberFileSpeed(item, job, now) {
+  if (job.phase !== 'sending' && job.phase !== 'receiving') {
+    memberFileSpeedSamples.delete(item);
+    return '';
+  }
+  if (demoRequest) return formatSize(job.demoBytesPerSecond) + '/s';
+  let sample = memberFileSpeedSamples.get(item);
+  if (!sample || job.completed < sample.completed) {
+    sample = { completed: job.completed, at: now, rate: null };
+    memberFileSpeedSamples.set(item, sample);
+  } else if (now - sample.at >= 1000) {
+    sample.rate = Math.round((job.completed - sample.completed) * 1000 / (now - sample.at));
+    sample.completed = job.completed;
+    sample.at = now;
+  }
+  return sample.rate === null ? '测速中' : formatSize(sample.rate) + '/s';
+}
+
 function updateMemberFiles(data) {
   const hosting = data.phase === 'hosting';
   const tasks = hosting ? data.memberFileTasks || [] : [];
   byId('member-transfers').hidden = !hosting;
   byId('member-transfer-empty').hidden = tasks.length > 0;
   const list = byId('member-file-list');
+  const now = performance.now();
   const keys = new Set(tasks.map(job => [job.senderId, job.receiverId, job.id].join('/')));
   for (const item of [...list.children]) {
     if (!keys.has(item.dataset.key)) item.remove();
@@ -836,6 +857,10 @@ function updateMemberFiles(data) {
         peer.append(label);
       }
       peer.title = job.sender + ' → ' + job.receiver;
+      const speed = document.createElement('span');
+      speed.className = 'file-speed';
+      speed.title = '每秒传输速度';
+      peer.append(speed);
       item.querySelector('.file-name').title = job.fileName;
       const button = document.createElement('button');
       button.type = 'button';
@@ -853,6 +878,9 @@ function updateMemberFiles(data) {
       if (node.textContent !== value) node.textContent = value;
     };
     update('.file-name', job.fileName);
+    const speed = memberFileSpeed(item, job, now);
+    item.querySelector('.file-speed').hidden = !speed;
+    update('.file-speed', speed);
     const waiting = job.phase === 'offered';
     const progress = item.querySelector('progress');
     progress.hidden = waiting;
@@ -1573,10 +1601,10 @@ function setupDemo() {
         room.memberFileTasks = [
           { id: 'demo-direct', senderId: '2', receiverId: '3', sender: room.peers[0].nickname,
             receiver: room.peers[1].nickname, fileName: '周末联机地图.zip',
-            phase: 'sending', path: 'direct', completed: 1572864, size: 4194304 },
+            phase: 'sending', path: 'direct', completed: 1572864, size: 4194304, demoBytesPerSecond: 1572864 },
           { id: 'demo-relay', senderId: '3', receiverId: '4', sender: room.peers[1].nickname,
             receiver: room.peers[2].nickname, fileName: '游戏存档.zip',
-            phase: 'sending', path: 'relay', completed: 3145728, size: 5242880 }
+            phase: 'sending', path: 'relay', completed: 3145728, size: 5242880, demoBytesPerSecond: 786432 }
         ];
       }
       if (name === 'paused') {

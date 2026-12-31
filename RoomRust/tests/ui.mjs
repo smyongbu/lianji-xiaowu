@@ -364,9 +364,10 @@ try {
       return ['点对点直连', '房主转发'].every((label, i) =>
         rows[i].querySelector('.file-route').textContent === label &&
         rows[i].querySelector('.file-peer').textContent.includes(' → ') &&
+        rows[i].querySelector('.file-speed').textContent === ['1.5 MB/s', '768.0 KB/s'][i] &&
         rows[i].querySelector('progress').value > 0
       );
-    })) fail('Host file tasks show the participants, progress and path');
+    })) fail('Host file tasks show the participants, speed, progress and path');
     if (!await runInPage(() => {
       const own = document.querySelector('#file-list [data-id=demo-to-host]');
       const reject = own?.querySelector('[data-action=rejectFile]')?.getBoundingClientRect();

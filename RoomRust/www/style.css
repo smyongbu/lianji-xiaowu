@@ -627,6 +627,7 @@ input::placeholder{color:#9195aa}
 .file-peer,.file-state{color:var(--muted);font-size:13px}
 .file-name,.file-peer,.file-peer bdi,.file-state{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #member-file-list .file-peer{display:flex;align-items:center;gap:5px}
+.file-speed{flex:none;margin-inline-start:5px;font-variant-numeric:tabular-nums}
 .file-status-line{display:flex;align-items:center;grid-column:1/-1;min-width:0;gap:10px}
 .file-status-line progress{flex:1;min-width:36px;width:0;height:6px;appearance:none;border:none}
 progress::-webkit-progress-bar{background:var(--line);border-radius:6px}
