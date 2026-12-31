@@ -357,7 +357,11 @@ try {
     await delay(250);
     await click('#files-toggle');
     await check('files',theme);
+    await scene('requests');
+    await click('#files-toggle');
+    await waitUntil('document.querySelector("#page-title").textContent === "传送列表" && document.querySelector(".file-guide").getClientRects().length > 0');
     await scene('managed-files');
+    await waitUntil('document.querySelector(".file-guide").hidden');
     await waitUntil('document.querySelectorAll("#member-file-list li").length === 2');
     if (!await runInPage(() => {
       const rows = [...document.querySelectorAll('#member-file-list li')];

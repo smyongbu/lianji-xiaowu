@@ -932,6 +932,7 @@ function updateFiles(data) {
   }
   byId('transfers').hidden = !tasks.length;
   byId('transfer-title').hidden = data.phase !== 'hosting';
+  document.querySelector('.file-guide').hidden = managedCount > 0 || tasks.length > 0;
   byId('file-empty').hidden = data.phase === 'hosting' || !!tasks.length;
   setText('file-empty-hint', !data.peers?.some(person => !person.pending && person.canSendFiles) ? '等待可接收文件的朋友加入房间。' :
     '收发文件和续传任务都会显示在这里。');

@@ -56,7 +56,7 @@ const roomTalk = (() => {
   const views = {
     members: { button: el('members-toggle'), title: '房间成员' },
     chat: { button: el('chat-toggle'), title: '房间聊天' },
-    files: { button: el('files-toggle'), title: '文件传输' },
+    files: { button: el('files-toggle'), title: '传送列表' },
     settings: { button: el('details'), title: '房间设置' }
   };
 
