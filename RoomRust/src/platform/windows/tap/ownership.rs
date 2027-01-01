@@ -93,7 +93,7 @@ impl Journal {
             let [a, b, subnet, seat] = ip.octets();
             ensure!(
                 journal.adapter.is_some() && (a, b) == (10, 252)
-                    && (1..=254).contains(&subnet) && (1..=16).contains(&seat),
+                    && (1..=254).contains(&subnet) && (1..=crate::ROOM_CAPACITY).contains(&seat),
                 "联机组件的房间地址记录无效"
             );
         }

@@ -385,7 +385,7 @@ impl Tap {
         sender: mpsc::Sender<Vec<u8>>,
     ) -> Result<Self> {
         ensure!(
-            (1..=254).contains(&subnet) && (1..=16).contains(&seat),
+            (1..=254).contains(&subnet) && (1..=crate::ROOM_CAPACITY).contains(&seat),
             "房间地址无效"
         );
         let (file, mac) = open_adapter(journal, Ipv4Addr::new(10, 252, subnet, seat))?;

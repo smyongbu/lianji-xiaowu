@@ -36,7 +36,13 @@ type Stream = TlsStream<TcpStream>;
 const HOST: u8 = 1;
 pub(crate) use talk::MAX_TALK_INPUT;
 pub(crate) const MAX_AVATAR: u8 = 11;
-const CAPACITY: u8 = 16;
+use crate::ROOM_CAPACITY as CAPACITY;
+const LEGACY_CAPACITY: u8 = 16;
+const MAX_GUEST_TASKS: usize = CAPACITY as usize + 8;
+const JOIN_REJECTED: u8 = 0;
+const JOIN_PAUSED: u8 = 2;
+const JOIN_FULL: u8 = 3;
+const JOIN_UPGRADE_REQUIRED: u8 = 4;
 const QUEUE: usize = 512;
 const FAILURE: u8 = 8;
 const SECOND: Duration = Duration::from_secs(1);
@@ -73,6 +79,7 @@ struct Member {
     code: String,
     approval: Option<oneshot::Sender<bool>>,
     ready: bool,
+    supports_large_room: bool,
     direct: Option<DirectEndpoint>,
     // Present on a host's guest links and on a guest's single uplink.
     link: Option<Link>,
@@ -90,6 +97,7 @@ impl Member {
             code: String::new(),
             approval: None,
             ready: true,
+            supports_large_room: true,
             direct: None,
             link: None,
             text: true,
@@ -687,7 +695,7 @@ async fn create(
         loop {
             let (socket, remote) = listener.accept().await?;
             while guests.try_join_next().is_some() {}
-            if guests.len() >= 24 || socket.set_nodelay(true).is_err() {
+            if guests.len() >= MAX_GUEST_TASKS || socket.set_nodelay(true).is_err() {
                 continue;
             }
             let SocketAddr::V6(remote) = remote else {
@@ -769,36 +777,51 @@ async fn handle_guest(
     attempt.enter(Stage::Approval);
     let (link, rx, close) = make_link();
     let (approval, decision) = oneshot::channel();
-    let seat = {
+    let supports_large_room = tls::supports_large_room(&stream);
+    let admission = 'admission: {
         let mut s = shared.lock();
         ensure!(s.phase == "hosting", "房间已关闭。");
-        if s.accepting {
-            let seat = (2..=CAPACITY)
-                .find(|n| !s.members.contains_key(n))
-                .with_context(|| {
-                    attempt.mark(Code::Full);
-                    "房间已满。"
-                })?;
-            let peer = Peer {
-                id: Uuid::new_v4(),
-                seat,
-                mac: [0; 6],
-                endpoint: [0; 82],
-            };
-            let mut member = Member::new(peer, name);
-            member.avatar = avatar;
-            member.code = code;
-            member.link = Some(link);
-            member.approval = Some(approval);
-            member.ready = false;
-            s.members.insert(seat, member);
-            Some(seat)
-        } else {
-            None
+        if !s.accepting {
+            break 'admission Err(JOIN_PAUSED);
         }
+        // Include pending seats so approval order cannot introduce an unsupported roster.
+        if !supports_large_room && s.members.range((LEGACY_CAPACITY + 1)..).next().is_some() {
+            break 'admission Err(JOIN_UPGRADE_REQUIRED);
+        }
+        let limit = if supports_large_room && s.members.values().all(|m| m.supports_large_room) {
+            CAPACITY
+        } else {
+            LEGACY_CAPACITY
+        };
+        let Some(seat) = (2..=limit).find(|n| !s.members.contains_key(n)) else {
+            break 'admission Err(JOIN_FULL);
+        };
+        let peer = Peer {
+            id: Uuid::new_v4(),
+            seat,
+            mac: [0; 6],
+            endpoint: [0; 82],
+        };
+        let mut member = Member::new(peer, name);
+        member.avatar = avatar;
+        member.code = code;
+        member.link = Some(link);
+        member.approval = Some(approval);
+        member.ready = false;
+        member.supports_large_room = supports_large_room;
+        s.members.insert(seat, member);
+        Ok(seat)
     };
-    let Some(seat) = seat else {
-        return timeout(12 * SECOND, send(&mut stream, &[2])).await?;
+    let seat = match admission {
+        Ok(seat) => seat,
+        Err(reason) => {
+            timeout(12 * SECOND, send(&mut stream, &[reason])).await??;
+            if reason == JOIN_FULL {
+                attempt.mark(Code::Full);
+                bail!("房间已满。");
+            }
+            return Ok(());
+        }
     };
     let _guard = GuestGuard(shared, seat);
     let allow = tokio::select! {
@@ -806,7 +829,7 @@ async fn handle_guest(
         _ = stream.read_u8() => return Ok(()),
     };
     if !allow {
-        return timeout(12 * SECOND, send(&mut stream, &[0])).await?;
+        return timeout(12 * SECOND, send(&mut stream, &[JOIN_REJECTED])).await?;
     }
     let subnet = shared.lock().subnet;
     attempt.enter(Stage::Ack);
@@ -876,15 +899,24 @@ async fn join(
     }
     let reply = wait_approval(attempt, &mut stream, 95 * SECOND).await?;
     let (subnet, seat) = match reply.as_slice() {
-        [0] => {
+        [JOIN_REJECTED] => {
             attempt.mark(Code::Rejected);
             bail!("房主已拒绝本次申请。");
         }
-        [2] => {
+        [JOIN_PAUSED] => {
             attempt.mark(Code::Paused);
             bail!("房主已暂停接收新申请，请稍后再试。");
         }
-        &[1, subnet @ 1..=254, seat @ 2..=CAPACITY, 4] => (subnet, seat),
+        [JOIN_FULL] => {
+            attempt.mark(Code::Full);
+            bail!("房间已满。");
+        }
+        [JOIN_UPGRADE_REQUIRED] => {
+            attempt.mark(Code::Invalid);
+            bail!("该房间需要支持 32 人联机的版本。");
+        }
+        &[1, subnet @ 1..=254, seat @ 2..=CAPACITY, 4]
+            if seat <= LEGACY_CAPACITY || tls::supports_large_room(&stream) => (subnet, seat),
         _ => {
             attempt.mark(Code::Invalid);
             bail!("房主分配的虚拟地址无效，请确认双方的联机版本。");

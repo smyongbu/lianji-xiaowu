@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 const ALPN: &[u8] = b"bridge-file/1";
 const INTRODUCTION: u8 = 3;
-const MAX_CONNECTIONS: usize = 24;
+const MAX_CONNECTIONS: usize = crate::ROOM_CAPACITY as usize + 8;
 
 #[derive(Clone, Debug)]
 pub struct DirectEndpoint {
@@ -121,7 +121,7 @@ impl DirectFiles {
             return;
         }
         let mut peers = self.0.peers.write();
-        if peers.len() >= 16 {
+        if peers.len() >= usize::from(crate::ROOM_CAPACITY - 1) {
             return;
         }
         peers.entry(id).or_insert_with(|| {

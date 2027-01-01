@@ -56,7 +56,7 @@ pub(crate) fn active() -> Result<Arc<dyn NetworkLease>> {
         .context("房间已结束")
 }
 pub async fn open_device(subnet: u8, seat: u8) -> Result<Device> {
-    ensure!((1..=16).contains(&seat), "房间地址无效");
+    ensure!((1..=crate::ROOM_CAPACITY).contains(&seat), "房间地址无效");
     active()?.open_ethernet(subnet, seat).await
 }
 pub async fn allow_port(local: Ipv6Addr, port: u16, udp: bool) -> Result<()> {

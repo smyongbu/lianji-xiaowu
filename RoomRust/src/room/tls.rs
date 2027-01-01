@@ -19,7 +19,9 @@ use tokio_rustls::{
     TlsAcceptor, TlsConnector, TlsStream,
 };
 
-const PROTOCOL: &[u8] = b"bridge-room/l2-2";
+pub(super) const LEGACY_PROTOCOL: &[u8] = b"bridge-room/l2-2";
+const LARGE_ROOM_PROTOCOL: &[u8] = b"bridge-room/l2-3";
+const ROOM_PROTOCOLS: &[&[u8]] = &[LARGE_ROOM_PROTOCOL, LEGACY_PROTOCOL];
 
 #[derive(Debug)]
 struct PeerCertificate {
@@ -81,6 +83,10 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 pub fn connector(alpn: &[u8], certificate_sha256: Option<[u8; 32]>) -> TlsConnector {
+    connector_with_protocols(&[alpn], certificate_sha256)
+}
+
+fn connector_with_protocols(protocols: &[&[u8]], certificate_sha256: Option<[u8; 32]>) -> TlsConnector {
     let builder = rustls::ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .expect("ring provides TLS 1.2/1.3 cipher suites");
@@ -92,11 +98,15 @@ pub fn connector(alpn: &[u8], certificate_sha256: Option<[u8; 32]>) -> TlsConnec
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
-    config.alpn_protocols = vec![alpn.to_vec()];
+    config.alpn_protocols = protocols.iter().map(|protocol| protocol.to_vec()).collect();
     Arc::new(config).into()
 }
 
 pub fn acceptor(alpn: &[u8]) -> Result<(TlsAcceptor, Vec<u8>)> {
+    acceptor_with_protocols(&[alpn])
+}
+
+fn acceptor_with_protocols(protocols: &[&[u8]]) -> Result<(TlsAcceptor, Vec<u8>)> {
     let identity = rcgen::generate_simple_self_signed(vec!["BridgeRoom".into()])?;
     let key = PrivatePkcs8KeyDer::from(identity.key_pair.serialize_der());
     let cert = identity.cert.der();
@@ -104,7 +114,7 @@ pub fn acceptor(alpn: &[u8]) -> Result<(TlsAcceptor, Vec<u8>)> {
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(vec![cert.clone()], key.into())?;
-    config.alpn_protocols = vec![alpn.to_vec()];
+    config.alpn_protocols = protocols.iter().map(|protocol| protocol.to_vec()).collect();
     Ok((TlsAcceptor::from(Arc::new(config)), cert.to_vec()))
 }
 
@@ -119,7 +129,7 @@ fn check_code(cert: &[u8], host: &[u8; 32], guest: &[u8; 32]) -> String {
 }
 
 pub(super) fn host_config() -> Result<(TlsAcceptor, Vec<u8>)> {
-    acceptor(PROTOCOL)
+    acceptor_with_protocols(ROOM_PROTOCOLS)
 }
 
 pub(super) async fn accept(
@@ -129,7 +139,7 @@ pub(super) async fn accept(
 ) -> Result<(TlsStream<TcpStream>, String)> {
     let mut link = config.accept(socket).await?;
     ensure!(
-        link.get_ref().1.alpn_protocol() == Some(PROTOCOL),
+        link.get_ref().1.alpn_protocol().is_some_and(|p| ROOM_PROTOCOLS.contains(&p)),
         "请双方使用相同的联机版本。"
     );
     let mut host = [0; 32];
@@ -143,12 +153,23 @@ pub(super) async fn accept(
     Ok((link.into(), check_code(cert, &host, &guest)))
 }
 
+pub(super) fn supports_large_room(stream: &TlsStream<TcpStream>) -> bool {
+    stream.get_ref().1.alpn_protocol() == Some(LARGE_ROOM_PROTOCOL)
+}
+
 pub(super) async fn connect(socket: TcpStream) -> Result<(TlsStream<TcpStream>, String)> {
-    let mut link = connector(PROTOCOL, None)
+    connect_with_protocols(socket, ROOM_PROTOCOLS).await
+}
+
+pub(super) async fn connect_with_protocols(
+    socket: TcpStream,
+    protocols: &[&[u8]],
+) -> Result<(TlsStream<TcpStream>, String)> {
+    let mut link = connector_with_protocols(protocols, None)
         .connect("bridgeroom".try_into()?, socket)
         .await?;
     ensure!(
-        link.get_ref().1.alpn_protocol() == Some(PROTOCOL),
+        link.get_ref().1.alpn_protocol().is_some_and(|p| protocols.contains(&p)),
         "请双方使用相同的联机版本。"
     );
     let mut commitment = [0; 32];

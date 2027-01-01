@@ -1578,7 +1578,7 @@ function setupDemo() {
       const sampleHost = member ? demoRecentRooms.find(entry => entry.address === address)?.host : '';
       if (member) room.address = address;
       else Object.assign(room, { acceptingRequests: true, address: '[' + own + ']:52631' });
-      const count = name === 'full' ? 16 : name === 'empty' ? 1 : 4;
+      const count = name === 'full' ? 32 : name === 'empty' ? 1 : 4;
       for (let n = 1; n <= count; n++) {
         if (n === self) continue;
         let name = demoNames[n - 1] || '朋友 ' + n;

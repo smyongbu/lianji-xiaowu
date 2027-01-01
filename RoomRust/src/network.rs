@@ -23,7 +23,7 @@ use std::{
 use tokio::{net::UdpSocket, sync::mpsc, time::MissedTickBehavior};
 use uuid::Uuid;
 
-const CAPACITY: u8 = 16;
+use crate::ROOM_CAPACITY as CAPACITY;
 const HOST: u8 = 1;
 pub(crate) const DEFAULT_PORT: u16 = 41891;
 
@@ -246,7 +246,15 @@ impl Network {
             Ok((wire, udp)) => (Some(wire), Some(udp)),
             Err(_) => (None, None),
         };
-        let (tcp, pending) = mpsc::channel(256);
+        // The host can receive one simultaneous broadcast per seat, with one
+        // queued copy per destination, while periodic probes are also in flight.
+        let relay_queue = if seat == HOST {
+            let seats = usize::from(CAPACITY);
+            seats * (seats - 1) + 2 * seats
+        } else {
+            256
+        };
+        let (tcp, pending) = mpsc::channel(relay_queue);
         let ports = Ports {
             read: device.read,
             udp,

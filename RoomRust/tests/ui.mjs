@@ -475,6 +475,13 @@ try {
   await waitUntil('!document.querySelector("#file-dialog").open && document.querySelector("#file-list").textContent.includes("dragged-folder.tar")');
   console.log('Dragging files and folders starts one transfer. Multi-file drops are ignored.');
 
+  active = '32-player-room';
+  await scene('full');
+  await waitUntil('document.querySelector("#peers").children.length === 31');
+  if (!await evaluate('document.querySelector("#member-title").textContent.includes("31")'))
+    fail('Full room member count does not exclude only the host');
+  console.log('32-player preview shows all 31 guests.');
+
   active = 'expired-join-request';
   await scene('requests');
   for (const action of ['allow', 'deny']) {

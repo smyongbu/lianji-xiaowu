@@ -358,7 +358,7 @@ pub async fn worker(name: Uuid, parent: u32) -> Result<()> {
                     }
                     ensure!(cmd.len() == 3, "无效的网卡指令");
                     let response = match cmd[0] {
-                        0 if adapter.is_none() && (1..=16).contains(&cmd[2]) => {
+                        0 if adapter.is_none() && (1..=crate::ROOM_CAPACITY).contains(&cmd[2]) => {
                             tap::Tap::new(&mut journal, cmd[1], cmd[2], tx.clone()).map(|tap| {
                                 let mac = tap.mac.to_vec();
                                 adapter = Some(tap);
