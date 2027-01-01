@@ -1129,6 +1129,14 @@ input[type=range]{min-width:0}
 #setup-host { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 #setup-host > h4 { margin-top: 21px; }
 #setup-host h4 + p { margin-top: 7px; }
+.setup-xianyu-cover {
+  display: block;
+  width: min(100%, 240px);
+  height: auto;
+  margin: 9px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
 .setup-phone {
   border-left: 3px solid var(--accent-line);
   padding-left: 14px;
