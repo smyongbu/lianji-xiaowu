@@ -64,14 +64,6 @@ impl Drop for RegistryKey {
     }
 }
 
-fn win32_status(code: u32, action: &str) -> Result<()> {
-    if code == ERROR_SUCCESS {
-        Ok(())
-    } else {
-        Err(io::Error::from_raw_os_error(code as i32)).context(action.to_owned())
-    }
-}
-
 impl Journal {
     pub(crate) fn load() -> Result<Self> {
         let mut data = [0u8; 4096];

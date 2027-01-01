@@ -156,6 +156,13 @@ impl Attempt {
 
     pub fn failure(&self, error: &anyhow::Error) -> Failure {
         let io = error.downcast_ref::<std::io::Error>();
+        #[cfg(windows)]
+        let worker_io = error
+            .downcast_ref::<crate::platform::windows::WorkerError>()
+            .and_then(|error| error.os_code)
+            .map(std::io::Error::from_raw_os_error);
+        #[cfg(windows)]
+        let io = io.or(worker_io.as_ref());
         let code = self.code.unwrap_or_else(|| {
             if error.is::<tokio::time::error::Elapsed>() {
                 return Code::Timeout;

@@ -26,6 +26,8 @@ use windows_sys::Win32::{
 };
 mod tap;
 
+const MAX_WORKER_STATUS_BYTES: usize = 2049;
+
 // Run the native picker on a blocking thread, without holding any room locks.
 pub(crate) fn pick_receive_folder() -> Result<Option<String>> {
     use ::windows::Win32::{
@@ -138,12 +140,10 @@ pub(crate) async fn maintain(remove: bool) -> Result<()> {
 async fn worker_status(pipe: &mut NamedPipeServer) -> Result<()> {
     timeout(Duration::from_secs(65), async {
         let len = pipe.read_u16().await.context("网卡服务启动中断")? as usize;
-        ensure!((1..=2049).contains(&len), "网卡服务响应无效");
+        ensure!((1..=MAX_WORKER_STATUS_BYTES).contains(&len), "网卡服务响应无效");
         let mut data = vec![0; len];
         pipe.read_exact(&mut data).await?;
-        if data[0] == 0xff {
-            bail!("{}", String::from_utf8_lossy(&data[1..]));
-        }
+        worker_result(&data)?;
         ensure!(data == [0], "网卡服务响应无效");
         Ok(())
     })
@@ -152,12 +152,47 @@ async fn worker_status(pipe: &mut NamedPipeServer) -> Result<()> {
 }
 
 fn worker_response(result: Result<Vec<u8>>) -> Vec<u8> {
-    result.unwrap_or_else(|error| {
-        let mut response = vec![0xff];
-        let text = format!("{error:#}");
-        response.extend(text.bytes().take(2048));
-        response
-    })
+    result.unwrap_or_else(|error| worker_error_response(&error))
+}
+
+fn worker_error_response(error: &anyhow::Error) -> Vec<u8> {
+    let mut response = vec![0xff];
+    let os_code = error
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::raw_os_error)
+        .unwrap_or_default();
+    response.extend_from_slice(&os_code.to_le_bytes());
+    let text = format!("{error:#}");
+    let end = text.floor_char_boundary(MAX_WORKER_STATUS_BYTES - response.len());
+    response.extend_from_slice(&text.as_bytes()[..end]);
+    response
+}
+
+#[derive(Debug)]
+pub(crate) struct WorkerError {
+    message: String,
+    pub(crate) os_code: Option<i32>,
+}
+
+impl std::fmt::Display for WorkerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for WorkerError {}
+
+fn worker_result(packet: &[u8]) -> Result<()> {
+    if let [0xff, payload @ ..] = packet {
+        let (code, message) = payload.split_first_chunk::<4>()
+            .context("网卡服务错误响应无效")?;
+        let code = i32::from_le_bytes(*code);
+        return Err(WorkerError {
+            message: String::from_utf8_lossy(message).into_owned(),
+            os_code: (code != 0).then_some(code),
+        }.into());
+    }
+    Ok(())
 }
 
 fn pipe_name(name: Uuid) -> String {
@@ -259,7 +294,7 @@ async fn serve(pipe: NamedPipeServer, mut commands: mpsc::Receiver<Request>) -> 
                     let _=to_net.try_send(msg[1..].to_vec());
                     continue;
                 }
-                let result=if msg[0]==0xff {Err(anyhow!("{}",String::from_utf8_lossy(&msg[1..])))}else{Ok(())};
+                let result = worker_result(&msg);
                 match pending.take().context("网卡响应异常")?{
                     Request::Open(_,_,reply)=>{
                         let _=reply.send(result.and_then(|_|{
@@ -337,7 +372,7 @@ pub async fn worker(name: Uuid, parent: u32) -> Result<()> {
             result
         }
         Err(error) => {
-            write_packet(&mut pipe, &worker_response(Err(anyhow!("{error:#}")))).await?;
+            write_packet(&mut pipe, &worker_error_response(&error)).await?;
             return Err(error);
         }
     };
@@ -392,4 +427,45 @@ pub async fn worker(name: Uuid, parent: u32) -> Result<()> {
     drop(adapter);
     journal.cleanup(false).context("联机组件尚未完成清理，下次启动将重试")?;
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::telemetry::{Attempt, Code, Role, Stage};
+
+    #[tokio::test]
+    async fn adapter_failure_reports_worker_windows_error() -> Result<()> {
+        let name = pipe_name(Uuid::new_v4());
+        let server = ServerOptions::new()
+            .first_pipe_instance(true)
+            .reject_remote_clients(true)
+            .create(&name)?;
+        let mut worker = ClientOptions::new().open(&name)?;
+        server.connect().await?;
+        let (requests, commands) = mpsc::channel(1);
+        let service = tokio::spawn(serve(server, commands));
+        let (reply, result) = oneshot::channel();
+        requests.send(Request::Open(42, 1, reply)).await?;
+
+        timeout(Duration::from_secs(3), async {
+            assert_eq!(worker.read_u16().await?, 3);
+            let mut request = [0; 3];
+            worker.read_exact(&mut request).await?;
+            assert_eq!(request, [0, 42, 1]);
+            let error = Err(std::io::Error::from_raw_os_error(5))
+                .context("无法打开 TAP 虚拟网卡");
+            write_packet(&mut worker, &worker_response(error)).await?;
+            let error = result.await?.err().context("应返回网卡服务错误")?;
+
+            assert!(format!("{error:#}").contains("无法打开 TAP 虚拟网卡"));
+            let failure = Attempt::new(Role::Host, Stage::Adapter).failure(&error);
+            assert_eq!(failure.os, Some(5));
+            assert_eq!(failure.code, Code::Denied);
+            drop(requests);
+            service.await??;
+            Ok::<_, anyhow::Error>(())
+        })
+        .await?
+    }
 }

@@ -35,6 +35,14 @@ pub fn system_dir() -> Result<PathBuf> {
     ensure!(n > 0 && n < path.len(), "无法读取系统目录");
     Ok(String::from_utf16(&path[..n])?.into())
 }
+fn win32_status(code: u32, action: &str) -> Result<()> {
+    if code == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code as i32)).context(action.to_owned())
+    }
+}
+
 fn run(exe: &Path, args: &[&str]) -> Result<String> {
     let mut process = Command::new(exe)
         .creation_flags(0x08000000)
@@ -116,7 +124,8 @@ impl TapTools {
             let mut file = OpenOptions::new()
                 .read(true)
                 .share_mode(FILE_SHARE_READ)
-                .open(dir.join(name))?;
+                .open(dir.join(name))
+                .with_context(|| format!("无法读取虚拟网卡组件 {name}"))?;
             let mut hash = Sha256::new();
             io::copy(&mut file, &mut hash)?;
             ensure!(
@@ -144,7 +153,7 @@ fn open_adapter(journal: &mut Journal, address: Ipv4Addr) -> Result<(File, [u8; 
         }
     }
     let tools = TapTools::verify()?;
-    let id = journal.activate(&tools, address)?;
+    let id = journal.activate(&tools, address).context("无法安装或启用专用虚拟网卡")?;
     let mut attempts = 0;
     let file = loop {
         match OpenOptions::new()
@@ -159,7 +168,7 @@ fn open_adapter(journal: &mut Journal, address: Ipv4Addr) -> Result<(File, [u8; 
                 thread::sleep(Duration::from_millis(100));
                 attempts += 1;
             }
-            Err(e) => return Err(e.into()),
+            Err(error) => return Err(error).context("无法打开 TAP 虚拟网卡"),
         }
     };
     let mut mac = [0; 6];
@@ -186,7 +195,9 @@ fn configure_interface(id: Uuid) -> Result<NET_LUID_LH> {
         if code == 0 {
             break;
         }
-        ensure!(attempt < 60, "无法获取网卡标识 ({code})");
+        if attempt == 60 {
+            win32_status(code, "无法获取网卡标识")?;
+        }
         thread::sleep(Duration::from_millis(100));
     }
     for attempt in 0..=50 {
@@ -207,10 +218,12 @@ fn configure_interface(id: Uuid) -> Result<NET_LUID_LH> {
             row.WeakHostSend = false;
             row.WeakHostReceive = false;
             let status = unsafe { SetIpInterfaceEntry(&mut row) };
-            ensure!(status == 0, "无法设置虚拟网卡参数 ({status})");
+            win32_status(status, "无法设置虚拟网卡参数")?;
             return Ok(luid);
         }
-        ensure!(code == ERROR_NOT_FOUND, "无法查询网卡参数 ({code})");
+        if code != ERROR_NOT_FOUND {
+            win32_status(code, "无法查询网卡参数")?;
+        }
         if attempt < 50 {
             thread::sleep(Duration::from_millis(100));
         }
@@ -260,10 +273,9 @@ fn wait_for_address(luid: NET_LUID_LH, address: Ipv4Addr) -> Result<()> {
     for _ in 0..100 {
         let mut row = address_row(luid, address);
         let code = unsafe { GetUnicastIpAddressEntry(&mut row) };
-        ensure!(
-            code == 0 || code == ERROR_NOT_FOUND,
-            "无法查询虚拟网卡地址 ({code})"
-        );
+        if code != ERROR_NOT_FOUND {
+            win32_status(code, "无法查询虚拟网卡地址")?;
+        }
         if code == 0 {
             ensure!(
                 row.DadState != IpDadStateDuplicate,
@@ -275,7 +287,7 @@ fn wait_for_address(luid: NET_LUID_LH, address: Ipv4Addr) -> Result<()> {
                     ..Default::default()
                 };
                 let status = unsafe { GetIfEntry2(&mut adapter) };
-                ensure!(status == 0, "无法查询虚拟网卡状态 ({status})");
+                win32_status(status, "无法查询虚拟网卡状态")?;
                 if adapter.OperStatus == IfOperStatusUp {
                     return Ok(());
                 }
