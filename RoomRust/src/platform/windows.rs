@@ -1,5 +1,6 @@
 use super::*;
-use anyhow::{anyhow, bail};
+use crate::telemetry::{Detail, Step};
+use anyhow::bail;
 use std::{
     os::windows::{
         ffi::OsStrExt,
@@ -111,18 +112,19 @@ async fn connect_worker() -> Result<NamedPipeServer> {
     let server = ServerOptions::new()
         .first_pipe_instance(true)
         .reject_remote_clients(true)
-        .create(pipe_name(name))?;
+        .create(pipe_name(name)).context(Step::ConnectWorker.at("创建网卡服务管道失败"))?;
     let child = tokio::task::spawn_blocking(move || launch(name)).await??;
     timeout(Duration::from_secs(12), server.connect())
         .await
-        .context("网卡服务连接超时")??;
+        .context(Step::ConnectWorker.at("网卡服务连接超时"))?
+        .context(Step::ConnectWorker.at("连接网卡服务失败"))?;
     let mut pid = 0;
     unsafe {
         ensure!(
             GetNamedPipeClientProcessId(server.as_raw_handle(), &mut pid) != 0
                 && pid != 0
                 && GetProcessId(child.as_raw_handle()) == pid,
-            "网卡服务身份验证失败"
+            Step::AuthenticateWorker.at("网卡服务身份验证失败")
         );
     }
     Ok(server)
@@ -139,16 +141,16 @@ pub(crate) async fn maintain(remove: bool) -> Result<()> {
 
 async fn worker_status(pipe: &mut NamedPipeServer) -> Result<()> {
     timeout(Duration::from_secs(65), async {
-        let len = pipe.read_u16().await.context("网卡服务启动中断")? as usize;
+        let len = pipe.read_u16().await.context(Step::WorkerReply.at("网卡服务启动中断"))? as usize;
         ensure!((1..=MAX_WORKER_STATUS_BYTES).contains(&len), "网卡服务响应无效");
         let mut data = vec![0; len];
-        pipe.read_exact(&mut data).await?;
+        pipe.read_exact(&mut data).await.context(Step::WorkerReply.at("网卡服务响应不完整"))?;
         worker_result(&data)?;
         ensure!(data == [0], "网卡服务响应无效");
         Ok(())
     })
     .await
-    .context("等待网卡服务处理超时")?
+    .context(Step::WorkerReply.at("等待网卡服务处理超时"))?
 }
 
 fn worker_response(result: Result<Vec<u8>>) -> Vec<u8> {
@@ -156,22 +158,32 @@ fn worker_response(result: Result<Vec<u8>>) -> Vec<u8> {
 }
 
 fn worker_error_response(error: &anyhow::Error) -> Vec<u8> {
+    // The helper and UI run the same binary. Keep the local message separate
+    // from the typed header so arbitrary tool output can never become telemetry.
+    let io = error.downcast_ref::<std::io::Error>();
+    let header = WorkerError {
+        os_code: io.and_then(std::io::Error::raw_os_error),
+        timed_out: error.is::<tap::Deadline>()
+            || io.is_some_and(|err| err.kind() == std::io::ErrorKind::TimedOut),
+        detail: Detail::from_error(error),
+        message: String::new(),
+    };
     let mut response = vec![0xff];
-    let os_code = error
-        .downcast_ref::<std::io::Error>()
-        .and_then(std::io::Error::raw_os_error)
-        .unwrap_or_default();
-    response.extend_from_slice(&os_code.to_le_bytes());
+    serde_json::to_writer(&mut response, &header).expect("fixed worker error fields");
+    response.push(b'\n');
     let text = format!("{error:#}");
     let end = text.floor_char_boundary(MAX_WORKER_STATUS_BYTES - response.len());
     response.extend_from_slice(&text.as_bytes()[..end]);
     response
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct WorkerError {
+    #[serde(skip)]
     message: String,
     pub(crate) os_code: Option<i32>,
+    pub(crate) timed_out: bool,
+    pub(crate) detail: Option<Detail>,
 }
 
 impl std::fmt::Display for WorkerError {
@@ -184,13 +196,12 @@ impl std::error::Error for WorkerError {}
 
 fn worker_result(packet: &[u8]) -> Result<()> {
     if let [0xff, payload @ ..] = packet {
-        let (code, message) = payload.split_first_chunk::<4>()
-            .context("网卡服务错误响应无效")?;
-        let code = i32::from_le_bytes(*code);
-        return Err(WorkerError {
-            message: String::from_utf8_lossy(message).into_owned(),
-            os_code: (code != 0).then_some(code),
-        }.into());
+        let end = payload.iter().position(|&byte| byte == b'\n')
+            .context(Step::WorkerReply.at("网卡服务错误响应不完整"))?;
+        let mut error: WorkerError = serde_json::from_slice(&payload[..end])
+            .context(Step::WorkerReply.at("网卡服务错误响应无效"))?;
+        error.message = String::from_utf8_lossy(&payload[end + 1..]).into_owned();
+        return Err(error.into());
     }
     Ok(())
 }
@@ -212,7 +223,7 @@ fn launch(name: Uuid) -> Result<OwnedHandle> {
     unsafe {
         if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
             return Err(std::io::Error::last_os_error())
-                .context("无法启动网卡服务，请确认管理员授权");
+                .context(Step::StartWorker.at("无法启动网卡服务，请确认管理员授权"));
         }
         Ok(OwnedHandle::from_raw_handle(info.hProcess))
     }
@@ -241,13 +252,13 @@ impl NetworkLease for Lease {
             self.tx
                 .send(Request::Open(subnet, seat, tx))
                 .await
-                .map_err(|_| anyhow!("网卡服务已退出"))?;
-            rx.await?
+                .map_err(|_| Step::WorkerReply.at("网卡服务已退出"))?;
+            rx.await.context(Step::WorkerReply.at("网卡服务响应中断"))?
         })
     }
     fn allow(&self, local: Ipv6Addr, port: u16, udp: bool) -> PlatformFuture<'_, ()> {
         Box::pin(async move {
-            ensure!(local == self.local, "本机 IPv6 地址已变化");
+            ensure!(local == self.local, Step::WorkerAddressChanged.at("本机 IPv6 地址已变化"));
             self.firewall(port, if udp { Rule::AllowUdp } else { Rule::AllowTcp }).await
         })
     }
@@ -259,8 +270,8 @@ impl Lease {
     async fn firewall(&self, port: u16, rule: Rule) -> Result<()> {
         let (tx, rx) = oneshot::channel();
         self.tx.send(Request::Firewall(port, rule, tx)).await
-            .map_err(|_| anyhow!("网卡服务已退出"))?;
-        rx.await?
+            .map_err(|_| Step::WorkerReply.at("网卡服务已退出"))?;
+        rx.await.context(Step::WorkerReply.at("网卡服务响应中断"))?
     }
 }
 
@@ -355,15 +366,24 @@ pub async fn worker(name: Uuid, parent: u32) -> Result<()> {
         let mut bytes = [0; 16];
         timeout(Duration::from_secs(10), pipe.read_exact(&mut bytes)).await??;
         let local = Ipv6Addr::from(bytes);
-        ensure!(public(local) && preferred() == Some(local), "IPv6 地址已变更");
         Some(local)
     } else {
         None
     };
     let prepared = (|| {
-        let lock = tap::SessionLock::acquire()?;
-        let mut journal = tap::Journal::load()?;
-        journal.cleanup(mode == 2)?;
+        if let Some(local) = local {
+            ensure!(public(local) && preferred() == Some(local),
+                Step::WorkerAddressChanged.at("IPv6 地址已变更"));
+        }
+        let lock = tap::SessionLock::acquire().context(Step::LockWorker.at("获取网卡服务锁失败"))?;
+        let mut journal = tap::Journal::load().context(Step::LoadJournal.at("读取网卡记录失败"))?;
+        journal.cleanup(mode == 2).map_err(|error| {
+            if Detail::from_error(&error).is_some() {
+                error.context("清理上次联机资源失败")
+            } else {
+                error.context(Step::RecoverNetwork.at("清理上次联机资源失败"))
+            }
+        })?;
         Ok::<_, anyhow::Error>((lock, journal))
     })();
     let (_lock, mut journal) = match prepared {
@@ -454,7 +474,7 @@ mod tests {
             worker.read_exact(&mut request).await?;
             assert_eq!(request, [0, 42, 1]);
             let error = Err(std::io::Error::from_raw_os_error(5))
-                .context("无法打开 TAP 虚拟网卡");
+                .context(Step::OpenAdapter.at("无法打开 TAP 虚拟网卡"));
             write_packet(&mut worker, &worker_response(error)).await?;
             let error = result.await?.err().context("应返回网卡服务错误")?;
 
@@ -462,6 +482,7 @@ mod tests {
             let failure = Attempt::new(Role::Host, Stage::Adapter).failure(&error);
             assert_eq!(failure.os, Some(5));
             assert_eq!(failure.code, Code::Denied);
+            assert_eq!(failure.detail.unwrap().step, Step::OpenAdapter);
             drop(requests);
             service.await??;
             Ok::<_, anyhow::Error>(())

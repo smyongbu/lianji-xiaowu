@@ -24,7 +24,7 @@ impl OwnedAdapter {
     }
 
     fn find(&self, tools: &TapTools) -> Result<Option<Uuid>> {
-        let adapters = run(&tools.utility, &["list"])?;
+        let adapters = run(&tools.utility, &["list"]).context(Step::ListAdapters.at("枚举 TAP 网卡失败"))?;
         match_owned(&adapters, self)
     }
 }
@@ -36,7 +36,7 @@ fn match_owned(adapters: &str, owned: &OwnedAdapter) -> Result<Option<Uuid>> {
         if owned.id == Some(id) || alias.trim() == name {
             ensure!(
                 owned.id.is_none_or(|known| known == id) && alias.trim() == name,
-                "专用虚拟网卡标识或名称已变更，系统未修改该网卡。"
+                Step::AdapterIdentity.at("专用虚拟网卡标识或名称已变更，系统未修改该网卡。")
             );
             return Ok(Some(id));
         }
@@ -100,13 +100,13 @@ impl Journal {
                 REG_OPTION_NON_VOLATILE, KEY_SET_VALUE | KEY_QUERY_VALUE | KEY_WOW64_64KEY,
                 std::ptr::null(), &mut raw, std::ptr::null_mut(),
             )
-        }, "无法打开联机组件记录")?;
+        }, Step::SaveJournal.at("无法打开联机组件记录"))?;
         let key = RegistryKey(raw);
         let data = serde_json::to_vec(self)?;
         win32_status(unsafe {
             RegSetValueExW(key.0, VALUE, 0, REG_BINARY, data.as_ptr(), data.len() as u32)
-        }, "无法保存联机组件记录")?;
-        win32_status(unsafe { RegFlushKey(key.0) }, "无法持久化联机组件记录")
+        }, Step::SaveJournal.at("无法保存联机组件记录"))?;
+        win32_status(unsafe { RegFlushKey(key.0) }, Step::SaveJournal.at("无法持久化联机组件记录"))
     }
 
     fn pending(&self) -> bool {
@@ -125,7 +125,7 @@ impl Journal {
                 // Record the lease before the interface or its addresses can change.
                 self.address = Some(address);
                 self.save()?;
-                set_enabled(id, &name, true)?;
+                set_enabled(id, &name, true).context(Step::EnableAdapter.at("启用已有 TAP 网卡失败"))?;
                 return Ok(id);
             }
         }
@@ -138,10 +138,11 @@ impl Journal {
         run(
             &system_dir()?.join("pnputil.exe"),
             &["/add-driver", tools.driver.to_str().context("驱动路径无效")?],
-        )?;
-        let output = run(&tools.utility, &["create", "--name", &name, "--hwid", r"root\tap0901"])?;
-        let id = Uuid::parse_str(output.trim()).context("无法识别新建的专用网卡")?;
-        ensure!(!id.is_nil(), "专用网卡标识无效");
+        ).context(Step::InstallDriver.at("通过 pnputil 安装 TAP 驱动失败"))?;
+        let output = run(&tools.utility, &["create", "--name", &name, "--hwid", r"root\tap0901"])
+            .context(Step::CreateAdapter.at("通过 tapctl 创建专用网卡失败"))?;
+        let id = Uuid::parse_str(output.trim()).context(Step::ParseAdapterId.at("无法识别新建的专用网卡"))?;
+        ensure!(!id.is_nil(), Step::ParseAdapterId.at("专用网卡标识无效"));
         self.adapter.as_mut().context("缺少专用网卡记录")?.id = Some(id);
         self.save()?;
         Ok(id)
@@ -160,7 +161,7 @@ impl Journal {
             &format!("program={}", program.display()), &format!("localip={ip}"),
             &format!("localport={port}"), if udp { "protocol=UDP" } else { "protocol=TCP" },
             "enable=yes",
-        ])?;
+        ]).context(Step::AddFirewallRule.at("添加防火墙规则失败"))?;
         if udp {
             self.udp = Some((port, id));
         }
@@ -193,20 +194,27 @@ impl Journal {
         self.rules.retain(|id| match remove_rule(*id) {
             Ok(()) => false,
             Err(error) => {
-                errors.push(format!("移除防火墙规则失败：{error:#}"));
+                errors.push(error.context("移除防火墙规则失败"));
                 true
             }
         });
         if remove || self.address.is_some() || self.adapter.as_ref().is_some_and(|a| a.id.is_none()) {
             if let Err(error) = self.cleanup_adapter(remove) {
-                errors.push(format!("{error:#}"));
+                errors.push(error);
             }
         }
         if errors.is_empty() {
             self.remove_pending = false;
         }
         self.save()?;
-        ensure!(errors.is_empty(), "{}", errors.join("；"));
+        // Preserve the first error chain for diagnostics even when several actions failed.
+        let mut errors = errors.into_iter();
+        if let Some(mut first) = errors.next() {
+            for other in errors {
+                first = first.context(format!("{other:#}"));
+            }
+            return Err(first);
+        }
         Ok(())
     }
 
@@ -334,7 +342,8 @@ impl SessionLock {
         let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
         match unsafe { WaitForSingleObject(handle.as_raw_handle(), 8_000) } {
             WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle)),
-            WAIT_TIMEOUT => bail!("联机组件仍在使用或清理中，请关闭其他联机小屋后重试。"),
+            WAIT_TIMEOUT => Err(io::Error::new(io::ErrorKind::TimedOut,
+                "联机组件仍在使用或清理中，请关闭其他联机小屋后重试。").into()),
             _ => Err(io::Error::last_os_error()).context("无法锁定联机组件"),
         }
     }
@@ -441,7 +450,7 @@ mod real_windows_tests {
         add_test_rule(&mut journal, 46204)?;
         std::fs::write(marker, journal.rules.last().context("缺少规则记录")?.to_string())?;
         std::thread::sleep(Duration::from_secs(100));
-        bail!("中断测试没有按期终止子进程")
+        anyhow::bail!("中断测试没有按期终止子进程")
     }
 
     fn simulate_interruption(subnet: u8) -> Result<Uuid> {

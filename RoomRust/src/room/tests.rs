@@ -79,6 +79,7 @@ async fn join_reports_the_stage_that_actually_failed() {
         .await.err().unwrap();
     let tcp = attempt.failure(&error);
     assert_eq!((tcp.stage, tcp.code), (Stage::Tcp, Code::Timeout));
+    assert_eq!(tcp.detail.unwrap().step, Step::ConnectHost);
     assert!(tcp.ms >= 30);
 
     let listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await.unwrap();
@@ -92,12 +93,14 @@ async fn join_reports_the_stage_that_actually_failed() {
     let handshake = guest.failure().unwrap();
     assert_eq!(handshake.stage, Stage::Handshake);
     assert_ne!(handshake.code, Code::Timeout);
+    assert_eq!(handshake.detail.unwrap().step, Step::ClientHandshake);
     peer.await.unwrap();
 
     let (mut stream, _silent_host) = tokio::io::duplex(1024);
     let error = wait_approval(&mut attempt, &mut stream, short).await.unwrap_err();
     let approval = attempt.failure(&error);
     assert_eq!((approval.stage, approval.code), (Stage::Approval, Code::Timeout));
+    assert_eq!(approval.detail.unwrap().step, Step::ReadApproval);
     assert!(approval.ms >= 30);
 }
 

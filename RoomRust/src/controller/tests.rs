@@ -15,13 +15,17 @@ fn room_address_accepts_legacy_and_explicit_port() {
     let ip = "240e::1";
     assert_eq!(parse_room(ip).unwrap().1, DEFAULT_PORT);
     assert_eq!(parse_room("[240e::1]:52631").unwrap().1, 52631);
-    for invalid in [
-        "[240e::1]:0",
-        "[240e::1]:65536",
-        "[240e::1]:80",
-        "[::1]:52631",
+    for (invalid, step) in [
+        ("[240e::1]:0", Step::ParsePort),
+        ("[240e::1]:65536", Step::ParsePort),
+        ("[240e::1]:80", Step::ParsePort),
+        ("[::1]:52631", Step::PublicAddress),
+        ("[240e::1", Step::ParseAddress),
     ] {
-        assert!(parse_room(invalid).is_err());
+        let error = parse_room(invalid).unwrap_err();
+        let event = Attempt::new(Role::Join, Stage::Address).failure(&error);
+        assert_eq!(event.detail.unwrap().step, step);
+        assert!(!serde_json::to_string(&event).unwrap().contains(invalid));
     }
 }
 

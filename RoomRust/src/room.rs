@@ -9,7 +9,7 @@ use crate::{
     direct::{DirectEndpoint, DirectFiles},
     files::{failure, DATA, HEADER, MAX_FRAME, TAG},
     network::{station, Device, Network, Peer},
-    telemetry::{Attempt, Code, Failure, Metrics, Role, Stage},
+    telemetry::{Attempt, Code, Failure, Metrics, Role, Stage, Step},
 };
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use parking_lot::Mutex;
@@ -641,13 +641,13 @@ async fn open_network(
         return Network::loopback(subnet, seat).await;
     }
     let device: Device = crate::platform::open_device(subnet, seat).await?;
-    ensure!(station(device.mac), "虚拟网卡地址无效。");
+    ensure!(station(device.mac), Step::ValidateMac.at("虚拟网卡地址无效。"));
     let mac = device.mac;
     attempt.enter(Stage::Udp);
-    let network = Network::new(local, subnet, seat, device).await?;
-    if network.endpoint() == [0; 82] {
+    let (network, udp_error) = Network::open(local, subnet, seat, device).await?;
+    if let Some(error) = udp_error {
         // A TCP-only room is still usable. Report the degraded path separately.
-        metrics.record(attempt.event(Code::Failed, None), None);
+        metrics.record(attempt.failure(&error), None);
     }
     Ok((network, mac))
 }
@@ -680,7 +680,7 @@ async fn create(
     let subnet = OsRng.gen_range(1..=254);
     let (net, mac) = open_network(address, subnet, HOST, attempt, &metrics).await?;
     attempt.enter(Stage::Handshake);
-    let (acceptor, cert) = tls::host_config()?;
+    let (acceptor, cert) = tls::host_config().context(Step::HostConfig.at("准备房主握手失败"))?;
     {
         let mut s = shared.lock();
         s.phase = "hosting";
@@ -693,7 +693,7 @@ async fn create(
     let accept = async {
         let mut guests = JoinSet::new();
         loop {
-            let (socket, remote) = listener.accept().await?;
+            let (socket, remote) = listener.accept().await.context(Step::AcceptTcp.at("接收 TCP 连接失败"))?;
             while guests.try_join_next().is_some() {}
             if guests.len() >= MAX_GUEST_TASKS || socket.set_nodelay(true).is_err() {
                 continue;
@@ -709,10 +709,11 @@ async fn create(
                 let mut incoming = Attempt::new(Role::Incoming, Stage::Handshake);
                 // A guest failure affects only that connection.
                 let handshake = async {
-                    let (mut link, code) = tls::accept(acceptor, &cert, socket).await?;
+                    let (mut link, code) = tls::accept(acceptor, &cert, socket).await
+                        .context(Step::ServerHandshake.at("接收联机握手失败"))?;
                     incoming.enter(Stage::Request);
-                    let profile = receive(&mut link).await?;
-                    let profile = std::str::from_utf8(&profile)?;
+                    let profile = receive(&mut link).await.context(Step::ReadProfile.at("读取入房申请失败"))?;
+                    let profile = std::str::from_utf8(&profile).context(Step::ReadProfile.at("申请编码无效"))?;
                     // Older hosts trim this whitespace before validating the nickname.
                     let avatar = profile.rsplit_once('\t').map_or(0, |(_, suffix)| {
                         if suffix.len() <= usize::from(MAX_AVATAR)
@@ -723,7 +724,7 @@ async fn create(
                             0
                         }
                     });
-                    let name = normalize_nickname(profile)?;
+                    let name = normalize_nickname(profile).context(Step::ReadProfile.at("申请昵称无效"))?;
                     Ok::<_, anyhow::Error>((link, code, name, avatar))
                 };
                 let result = match timeout(12 * SECOND, handshake).await {
@@ -851,20 +852,23 @@ async fn request_join(
     limit: Duration,
 ) -> Result<(Stream, String, Ipv6Addr)> {
     attempt.enter(Stage::Tcp);
+    let mut waiting_for = Step::ConnectHost;
     timeout(limit, async {
-        let client = connect.await.context("无法联系房主。")?;
+        let client = connect.await.context(Step::ConnectHost.at("无法联系房主。"))?;
         client.set_nodelay(true)?;
         let SocketAddr::V6(local) = client.local_addr()? else {
             bail!("需要 IPv6 地址。")
         };
         attempt.enter(Stage::Handshake);
-        let (mut stream, code) = tls::connect(client).await.context("联机握手失败。")?;
+        waiting_for = Step::ClientHandshake;
+        let (mut stream, code) = tls::connect(client).await.context(Step::ClientHandshake.at("联机握手失败。"))?;
         attempt.enter(Stage::Request);
-        send(&mut stream, profile).await?;
+        waiting_for = Step::SendProfile;
+        send(&mut stream, profile).await.context(Step::SendProfile.at("发送入房申请失败"))?;
         Ok((stream, code, *local.ip()))
     })
     .await
-    .context("连接房主超时。")?
+    .context(waiting_for.at("连接房主超时。"))?
 }
 
 async fn wait_approval(
@@ -873,7 +877,9 @@ async fn wait_approval(
     limit: Duration,
 ) -> Result<Vec<u8>> {
     attempt.enter(Stage::Approval);
-    timeout(limit, receive(stream)).await.context("等待房主确认超时。")?
+    timeout(limit, receive(stream)).await
+        .context(Step::ReadApproval.at("等待房主确认超时。"))?
+        .context(Step::ReadApproval.at("读取房主确认失败。"))
 }
 
 async fn join(
@@ -913,13 +919,13 @@ async fn join(
         }
         [JOIN_UPGRADE_REQUIRED] => {
             attempt.mark(Code::Invalid);
-            bail!("该房间需要支持 32 人联机的版本。");
+            bail!(Step::UpgradeRequired.at("该房间需要支持 32 人联机的版本。"));
         }
         &[1, subnet @ 1..=254, seat @ 2..=CAPACITY, 4]
             if seat <= LEGACY_CAPACITY || tls::supports_large_room(&stream) => (subnet, seat),
         _ => {
             attempt.mark(Code::Invalid);
-            bail!("房主分配的虚拟地址无效，请确认双方的联机版本。");
+            bail!(Step::InvalidAssignment.at("房主分配的虚拟地址无效，请确认双方的联机版本。"));
         }
     };
     attempt.enter(Stage::Adapter);
@@ -956,7 +962,8 @@ async fn join(
     attempt.enter(Stage::Roster);
     let roster = timeout(10 * SECOND, receive(&mut stream))
         .await
-        .context("成员列表超时。")??;
+        .context(Step::ReadRoster.at("成员列表超时。"))?
+        .context(Step::ReadRoster.at("读取成员列表失败。"))?;
     let (link, rx, close) = make_link();
     {
         let mut s = shared.lock();
@@ -965,7 +972,7 @@ async fn join(
         s.mac = mac;
         s.network = Some(net.clone());
         s.direct = direct;
-        s.update_roster(&roster)?;
+        s.update_roster(&roster).context(Step::ApplyRoster.at("更新成员列表失败"))?;
         s.members.get_mut(&HOST).context("缺少房主。")?.link = Some(link);
         s.advertise_chat_images(HOST);
         s.code.clear();

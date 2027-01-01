@@ -24,7 +24,12 @@ impl Drop for Handle {
 
 pub(super) fn post(body: &[u8]) -> Option<u32> {
     let (host, port, flags) = if cfg!(debug_assertions) {
-        (w!("127.0.0.1"), 18789, 0)
+        let port = 18789;
+        // An isolated local Worker can choose an unused port for integration tests.
+        #[cfg(test)]
+        let port = std::env::var("BRIDGEROOM_TEST_USAGE_PORT").ok()
+            .and_then(|value| value.parse::<u16>().ok()).unwrap_or(port);
+        (w!("127.0.0.1"), port, 0)
     } else {
         (w!("215656.xyz"), 443, WINHTTP_FLAG_SECURE)
     };

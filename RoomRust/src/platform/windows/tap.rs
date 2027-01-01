@@ -1,4 +1,5 @@
-use anyhow::{bail, ensure, Context, Result};
+use crate::telemetry::Step;
+use anyhow::{ensure, Context, Result};
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use std::{
@@ -35,12 +36,25 @@ pub fn system_dir() -> Result<PathBuf> {
     ensure!(n > 0 && n < path.len(), "无法读取系统目录");
     Ok(String::from_utf16(&path[..n])?.into())
 }
-fn win32_status(code: u32, action: &str) -> Result<()> {
+fn win32_status(code: u32, action: impl std::fmt::Display + Send + Sync + 'static) -> Result<()> {
     if code == ERROR_SUCCESS {
         Ok(())
     } else {
-        Err(io::Error::from_raw_os_error(code as i32)).context(action.to_owned())
+        Err(io::Error::from_raw_os_error(code as i32)).context(action)
     }
+}
+
+// The final Win32 failure and the exhausted retry budget are independent facts.
+#[derive(Debug)]
+pub(super) struct Deadline;
+impl std::fmt::Display for Deadline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("等待超时")
+    }
+}
+
+fn deadline(code: u32) -> anyhow::Error {
+    anyhow::Error::new(io::Error::from_raw_os_error(code as i32)).context(Deadline)
 }
 
 fn run(exe: &Path, args: &[&str]) -> Result<String> {
@@ -68,21 +82,22 @@ fn run(exe: &Path, args: &[&str]) -> Result<String> {
     loop {
         if let Some(status) = process.try_wait()? {
             if status.code() == Some(3010) {
-                bail!("安装驱动后需要重启 Windows")
+                return Err(anyhow::Error::msg(status).context("安装驱动后需要重启 Windows"));
             }
             let stdout = capture.join().unwrap_or_default();
             let stderr = capture_error.join().unwrap_or_default();
             if !status.success() {
                 let detail: String = String::from_utf8_lossy(if stderr.is_empty() { &stdout } else { &stderr })
                     .trim().chars().take(600).collect();
-                bail!("执行 {} 失败 ({status}) {detail}", exe.display());
+                return Err(anyhow::Error::msg(status)
+                    .context(format!("执行 {} 失败 {detail}", exe.display())));
             }
             return Ok(String::from_utf8_lossy(&stdout).trim().to_owned());
         }
         if std::time::Instant::now() > deadline {
             let _ = process.kill();
             let _ = process.wait();
-            bail!("系统工具超时")
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "系统工具超时").into());
         }
         thread::sleep(Duration::from_millis(30));
     }
@@ -98,26 +113,30 @@ struct TapTools {
 }
 impl TapTools {
     fn verify() -> Result<Self> {
-        let dir = std::env::current_exe()?
+        let dir = std::env::current_exe().context(Step::LocateTools.at("无法确定程序文件"))?
             .parent()
-            .context("无法确定程序目录")?
+            .context(Step::LocateTools.at("无法确定程序目录"))?
             .join("tap");
+        Self::verify_in(dir)
+    }
+
+    fn verify_in(dir: PathBuf) -> Result<Self> {
         let mut locked = Vec::new();
-        for (name, expected) in [
+        for (name, step, mismatch, expected) in [
             (
-                "tapctl.exe",
+                "tapctl.exe", Step::CheckTapctl, Step::HashTapctl,
                 "EAEEC5E3272CF68AFAA090E31F4B2761A472A48504861DB9BE5A10983D0988F8",
             ),
             (
-                "OemVista.inf",
+                "OemVista.inf", Step::CheckInf, Step::HashInf,
                 "1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9",
             ),
             (
-                "tap0901.cat",
+                "tap0901.cat", Step::CheckCatalog, Step::HashCatalog,
                 "EE062E5EF2743CEAB10C64830E4CEFE52E35CC1ECE85947AC4E61DDD1C0B05F7",
             ),
             (
-                "tap0901.sys",
+                "tap0901.sys", Step::CheckDriver, Step::HashDriver,
                 "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
             ),
         ] {
@@ -125,13 +144,14 @@ impl TapTools {
                 .read(true)
                 .share_mode(FILE_SHARE_READ)
                 .open(dir.join(name))
-                .with_context(|| format!("无法读取虚拟网卡组件 {name}"))?;
+                .context(step.at("打开虚拟网卡组件失败"))
+                .with_context(|| format!("请检查 tap 目录中的 {name}"))?;
             let mut hash = Sha256::new();
-            io::copy(&mut file, &mut hash)?;
-            ensure!(
-                hex::encode_upper(hash.finalize()) == expected,
-                "虚拟网卡组件 {name} 校验失败"
-            );
+            io::copy(&mut file, &mut hash).context(step.at("读取虚拟网卡组件失败"))?;
+            if hex::encode_upper(hash.finalize()) != expected {
+                return Err(anyhow::Error::new(mismatch.at("组件校验值不匹配"))
+                    .context(format!("虚拟网卡组件 {name} 校验失败")));
+            }
             locked.push(file);
         }
         Ok(Self {
@@ -143,12 +163,13 @@ impl TapTools {
 }
 
 fn open_adapter(journal: &mut Journal, address: Ipv4Addr) -> Result<(File, [u8; 6])> {
-    for iface in if_addrs::get_if_addrs()? {
+    let interfaces = if_addrs::get_if_addrs().context(Step::ReadInterfaces.at("枚举本机网卡失败"))?;
+    for iface in interfaces {
         if let if_addrs::IfAddr::V4(v4) = iface.addr {
             let mask = u32::from(v4.netmask) & 0xffffff00;
             ensure!(
                 mask == 0 || (u32::from(v4.ip) ^ u32::from(address)) & mask != 0,
-                "房间网段与本机网卡重叠，请重新开房。"
+                Step::SubnetOverlap.at("房间网段与本机网卡重叠，请重新开房。")
             );
         }
     }
@@ -168,17 +189,19 @@ fn open_adapter(journal: &mut Journal, address: Ipv4Addr) -> Result<(File, [u8; 
                 thread::sleep(Duration::from_millis(100));
                 attempts += 1;
             }
-            Err(error) => return Err(error).context("无法打开 TAP 虚拟网卡"),
+            Err(error) => return Err(error).context(Step::OpenAdapter.at("无法打开 TAP 虚拟网卡")),
         }
     };
     let mut mac = [0; 6];
-    let mut control = Event::new()?;
+    let mut control = Event::new().context(Step::OpenAdapter.at("创建 TAP 控制事件失败"))?;
     ensure!(
-        control.transfer(&file, 0x00220004, &mut mac, None)? == 6
+        control.transfer(&file, 0x00220004, &mut mac, None)
+            .context(Step::ReadMac.at("读取 TAP 网卡地址失败"))? == 6
             && crate::network::station(mac),
-        "TAP 网卡地址无效"
+        Step::ReadMac.at("TAP 网卡地址无效")
     );
-    control.transfer(&file, 0x00220018, &mut 1u32.to_le_bytes(), None)?;
+    control.transfer(&file, 0x00220018, &mut 1u32.to_le_bytes(), None)
+        .context(Step::SetMedia.at("设置 TAP 连接状态失败"))?;
     let luid = configure_interface(id)?;
     assign_address(luid, address)?;
     wait_for_address(luid, address)?;
@@ -196,7 +219,7 @@ fn configure_interface(id: Uuid) -> Result<NET_LUID_LH> {
             break;
         }
         if attempt == 60 {
-            win32_status(code, "无法获取网卡标识")?;
+            return Err(deadline(code).context(Step::ResolveInterface.at("无法获取网卡标识")));
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -218,17 +241,17 @@ fn configure_interface(id: Uuid) -> Result<NET_LUID_LH> {
             row.WeakHostSend = false;
             row.WeakHostReceive = false;
             let status = unsafe { SetIpInterfaceEntry(&mut row) };
-            win32_status(status, "无法设置虚拟网卡参数")?;
+            win32_status(status, Step::ConfigureInterface.at("无法设置虚拟网卡参数"))?;
             return Ok(luid);
         }
         if code != ERROR_NOT_FOUND {
-            win32_status(code, "无法查询网卡参数")?;
+            win32_status(code, Step::ReadInterface.at("无法查询网卡参数"))?;
         }
         if attempt < 50 {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    bail!("等待 TAP 绑定 IPv4 超时")
+    Err(deadline(ERROR_NOT_FOUND).context(Step::BindIpv4.at("等待 TAP 绑定 IPv4")))
 }
 
 fn address_row(luid: NET_LUID_LH, address: Ipv4Addr) -> MIB_UNICASTIPADDRESS_ROW {
@@ -256,30 +279,34 @@ fn assign_address(luid: NET_LUID_LH, address: Ipv4Addr) -> Result<()> {
             ERROR_OBJECT_ALREADY_EXISTS => {
                 let mut existing = address_row(luid, address);
                 if unsafe { GetUnicastIpAddressEntry(&mut existing) } == ERROR_SUCCESS {
-                    ensure!(existing.OnLinkPrefixLength == 24, "房间地址的子网掩码冲突");
+                    ensure!(existing.OnLinkPrefixLength == 24, Step::PrefixConflict.at("房间地址的子网掩码冲突"));
                     return Ok(());
                 }
             }
             ERROR_NOT_FOUND | ERROR_INVALID_PARAMETER => {}
-            _ => return Err(io::Error::from_raw_os_error(code as i32)).context("配置房间 IP 失败"),
+            _ => return win32_status(code, Step::AssignIpv4.at("配置房间 IP 失败")),
         }
-        ensure!(attempt < 20, "等待网卡接受房间 IP 超时 ({code})");
+        if attempt == 20 {
+            return Err(deadline(code).context(Step::AssignIpv4.at("等待网卡接受房间 IP")));
+        }
         thread::sleep(Duration::from_millis(100));
     }
     unreachable!()
 }
 
 fn wait_for_address(luid: NET_LUID_LH, address: Ipv4Addr) -> Result<()> {
+    let mut last = Step::WaitForAddress;
     for _ in 0..100 {
         let mut row = address_row(luid, address);
         let code = unsafe { GetUnicastIpAddressEntry(&mut row) };
-        if code != ERROR_NOT_FOUND {
-            win32_status(code, "无法查询虚拟网卡地址")?;
-        }
-        if code == 0 {
+        if code == ERROR_NOT_FOUND {
+            last = Step::WaitForAddress;
+        } else {
+            win32_status(code, Step::ReadIpv4.at("无法查询虚拟网卡地址"))?;
+            last = Step::WaitForDad;
             ensure!(
                 row.DadState != IpDadStateDuplicate,
-                "房间地址有冲突，请重新建房。"
+                Step::DuplicateIpv4.at("房间地址有冲突，请重新建房。")
             );
             if row.DadState == IpDadStatePreferred && row.OnLinkPrefixLength == 24 {
                 let mut adapter = MIB_IF_ROW2 {
@@ -287,15 +314,20 @@ fn wait_for_address(luid: NET_LUID_LH, address: Ipv4Addr) -> Result<()> {
                     ..Default::default()
                 };
                 let status = unsafe { GetIfEntry2(&mut adapter) };
-                win32_status(status, "无法查询虚拟网卡状态")?;
+                win32_status(status, Step::ReadLink.at("无法查询虚拟网卡状态"))?;
                 if adapter.OperStatus == IfOperStatusUp {
                     return Ok(());
                 }
+                last = Step::WaitForLink;
             }
         }
         thread::sleep(Duration::from_millis(100));
     }
-    bail!("等待虚拟网卡生效超时")
+    let error = match last {
+        Step::WaitForAddress => deadline(ERROR_NOT_FOUND),
+        _ => io::Error::from(io::ErrorKind::TimedOut).into(),
+    };
+    Err(error.context(last.at("等待虚拟网卡生效超时")))
 }
 
 // Each direction owns a reusable manual-reset event. The read may be pending
@@ -368,9 +400,15 @@ impl Event {
                     None => WaitForSingleObject(event, 5000),
                 };
                 if state != WAIT_OBJECT_0 {
+                    // Read GetLastError before cancellation changes it. Always drain the I/O.
+                    let error = match state {
+                        WAIT_FAILED => io::Error::last_os_error(),
+                        WAIT_TIMEOUT => io::Error::new(io::ErrorKind::TimedOut, "网卡操作超时"),
+                        _ => io::Error::new(io::ErrorKind::Interrupted, "网卡操作已取消"),
+                    };
                     CancelIoEx(handle, operation);
                     GetOverlappedResult(handle, operation, &mut done, 1);
-                    bail!("网卡操作已取消或超时")
+                    return Err(error.into());
                 }
             }
             if GetOverlappedResult(handle, operation, &mut done, 1) == 0 {
@@ -402,11 +440,11 @@ impl Tap {
         );
         let (file, mac) = open_adapter(journal, Ipv4Addr::new(10, 252, subnet, seat))?;
         let file = Arc::new(file);
-        let stop = Arc::new(Event::new()?);
+        let stop = Arc::new(Event::new().context(Step::StartReader.at("创建网卡停止事件失败"))?);
         let flag = stop.clone();
         let input = file.clone();
-        let mut available = Event::new()?;
-        let writer = Mutex::new(Event::new()?);
+        let mut available = Event::new().context(Step::StartReader.at("创建网卡读取事件失败"))?;
+        let writer = Mutex::new(Event::new().context(Step::StartReader.at("创建网卡写入事件失败"))?);
         let reader = thread::Builder::new()
             .name("tap-read".into())
             .spawn(move || {
@@ -434,7 +472,7 @@ impl Tap {
                         }
                     }
                 }
-            })?;
+            }).context(Step::StartReader.at("启动网卡读取线程失败"))?;
         Ok(Self {
             mac,
             stop,
@@ -467,6 +505,54 @@ impl Drop for Tap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adapter_diagnostics_keep_distinct_causes_across_the_worker() -> Result<()> {
+        use crate::telemetry::{Attempt, Code, Role, Stage};
+        use std::os::windows::process::ExitStatusExt;
+
+        let check = |error: anyhow::Error, step: Step, os, exit, code| -> Result<()> {
+            let response = super::super::worker_error_response(&error);
+            assert!(response.len() <= super::super::MAX_WORKER_STATUS_BYTES);
+            let received = super::super::worker_result(&response).unwrap_err();
+            let failure = Attempt::new(Role::Host, Stage::Adapter).failure(&received);
+            assert_eq!((failure.code, failure.os), (code, os));
+            let detail = failure.detail.unwrap();
+            assert_eq!((detail.step, detail.exit), (step, exit));
+            assert!(detail.line > 0);
+            let event = serde_json::to_string(&failure)?;
+            assert!(!event.contains("private") && !event.contains("2001:db8"));
+            println!("adapter-fixture {event}");
+            Ok(())
+        };
+        let dir = tempfile::tempdir()?;
+        let verify = || TapTools::verify_in(dir.path().to_owned()).err().unwrap();
+        check(verify(), Step::CheckTapctl, Some(2), None, Code::Failed)?;
+        std::fs::write(dir.path().join("tapctl.exe"), b"invalid")?;
+        check(verify(), Step::HashTapctl, None, None, Code::Failed)?;
+        let status = std::process::ExitStatus::from_raw(3010);
+        let failure = anyhow::Error::msg(status).context("private 2001:db8::1".repeat(200))
+            .context(Step::InstallDriver.at("安装驱动失败"));
+        check(failure, Step::InstallDriver, None, Some(3010), Code::Failed)?;
+        let failure = win32_status(ERROR_ACCESS_DENIED, Step::AssignIpv4.at("配置地址失败")).unwrap_err();
+        check(failure, Step::AssignIpv4, Some(5), None, Code::Denied)?;
+        let failure = anyhow::Error::new(io::Error::from(io::ErrorKind::TimedOut))
+            .context(Step::WaitForLink.at("等待超时"));
+        check(failure, Step::WaitForLink, None, None, Code::Timeout)?;
+        Ok(())
+    }
+
+    #[test]
+    fn ipv4_deadline_retains_last_system_code() {
+        use crate::telemetry::{Attempt, Code, Role, Stage};
+        let error = deadline(ERROR_NOT_FOUND).context(Step::BindIpv4.at("等待 IPv4"));
+        let response = super::super::worker_error_response(&error);
+        let received = super::super::worker_result(&response).unwrap_err();
+        let failure = Attempt::new(Role::Host, Stage::Adapter).failure(&received);
+        assert_eq!(failure.code, Code::Timeout);
+        assert_eq!(failure.os, Some(ERROR_NOT_FOUND as i32));
+        assert_eq!(failure.detail.unwrap().step, Step::BindIpv4);
+    }
 
     #[test]
     fn address_uses_network_order_and_luid() {

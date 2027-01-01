@@ -1,7 +1,7 @@
 //! Cumulative session snapshots and individually acknowledged connection failures.
 mod diagnostics;
 use anyhow::{ensure, Context, Result};
-pub(crate) use diagnostics::{Attempt, Code, Failure, Role, Stage};
+pub(crate) use diagnostics::{Attempt, Code, Detail, Failure, Role, Stage, Step};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -306,8 +306,20 @@ impl Metrics {
                 continue;
             };
             let started = Instant::now();
-            let status = post(&body);
+            let mut status = post(&body);
             diagnostics::log_delivery(&path, &report, status, started.elapsed());
+            // A server still using the old allowlist rejects the new field.
+            // Retry the same event ID in the legacy shape before dropping it.
+            if matches!(status, Some(400 | 413)) && report.failure.is_some_and(|f| f.detail.is_some()) {
+                let mut legacy = report.clone();
+                if let Some(failure) = &mut legacy.failure {
+                    failure.detail = None;
+                }
+                let Ok(body) = serde_json::to_vec(&legacy) else { continue };
+                let retry = Instant::now();
+                status = post(&body);
+                diagnostics::log_delivery(&path, &legacy, status, retry.elapsed());
+            }
             match status {
                 Some(204 | 400 | 413) => {
                     let mut state = self.0.lock();
@@ -368,6 +380,46 @@ mod tests {
     }
 
     #[test]
+    fn older_server_retries_same_event_without_detail_and_keeps_original_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        let metrics = Metrics::default();
+        {
+            let mut state = metrics.0.lock();
+            state.path = Some(dir.path().join("usage.json"));
+            state.active = Some(Active::new(Store {
+                client: Uuid::new_v4(), pending: vec![],
+            }, true));
+        }
+        let error = anyhow::anyhow!("private 2001:db8::1").context(Step::OpenAdapter.at("打开网卡"));
+        let event = Attempt::new(Role::Host, Stage::Adapter).failure(&error);
+        metrics.record(event, Some("create"));
+        for retry_status in [None, Some(204)] {
+            let calls = std::cell::Cell::new(0);
+            metrics.send_pending(|body| {
+                assert!(body.len() <= 1024);
+                assert!(!String::from_utf8_lossy(body).contains("private"));
+                let report: Report = serde_json::from_slice(body).unwrap();
+                let failure = report.failure.unwrap();
+                assert_eq!(failure.id, event.id);
+                assert_eq!(report.errors["create"], 1);
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 {
+                    assert_eq!(failure.detail.unwrap().step, Step::OpenAdapter);
+                    Some(400)
+                } else {
+                    assert!(failure.detail.is_none());
+                    retry_status
+                }
+            });
+            assert_eq!(calls.get(), 2);
+        }
+        metrics.send_pending(|_| panic!("acknowledged failure was not removed"));
+        let log = fs::read_to_string(dir.path().join("usage.error.log")).unwrap();
+        assert!(log.contains(&format!("event={}", event.id)) && log.contains("OpenAdapter"));
+        assert!(!log.contains("private") && !log.contains("2001:db8"));
+    }
+
+    #[test]
     fn offline_failures_survive_exit_and_reopen_without_sensitive_text() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("test.json");
@@ -419,7 +471,7 @@ mod tests {
 
     #[cfg(all(windows, debug_assertions))]
     #[test]
-    #[ignore = "requires local usage Worker on 127.0.0.1:18789"]
+    #[ignore = "requires local usage Worker on loopback (BRIDGEROOM_TEST_USAGE_PORT or 18789)"]
     fn local_worker_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.json");
@@ -427,6 +479,10 @@ mod tests {
         metrics.start_at(path.clone(), false);
         assert!(metrics.enabled() && path.exists());
         metrics.players(3, true);
+        let error = anyhow::Error::new(std::io::Error::from_raw_os_error(5))
+            .context(Step::OpenAdapter.at("测试网卡访问失败"));
+        let adapter = Attempt::new(Role::Host, Stage::Adapter).failure(&error);
+        metrics.record(adapter, Some("create"));
         for (stage, code, ms) in [
             (Stage::Tcp, Code::Timeout, 12000),
             (Stage::Handshake, Code::Failed, 245),
@@ -457,7 +513,13 @@ mod tests {
         let first = read();
         assert!(first.pending.is_empty());
         let log = fs::read_to_string(path.with_extension("delivery.log")).unwrap();
-        assert!(log.matches("status=204").count() >= 4, "{log}");
+        assert!(log.matches("status=204").count() >= 5, "{log}");
+        let errors = fs::read_to_string(path.with_extension("error.log")).unwrap();
+        let id = format!("event={}", adapter.id);
+        assert!(log.contains(&id) && errors.contains(&id));
+        assert!(errors.contains("OpenAdapter") && errors.contains("os=Some(5)"));
+        assert!(!errors.contains("status=400") && !errors.contains("status=413"));
+        println!("Adapter {id}");
         println!("IPv4 Worker client {}", &first.client.to_string()[..8]);
         metrics.finish();
         assert!(read().pending.is_empty());

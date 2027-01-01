@@ -7,7 +7,8 @@ mod paths;
 
 pub use ethernet::station;
 
-use anyhow::{anyhow, ensure, Result};
+use crate::telemetry::Step;
+use anyhow::{anyhow, ensure, Context, Result};
 use native::{Channel, MAX_PACKET};
 use p256::SecretKey;
 use parking_lot::Mutex;
@@ -50,9 +51,9 @@ where
         let socket = tokio::net::TcpSocket::new_v6()?;
         socket.bind((ip, port).into())?;
         Ok(socket)
-    })?;
+    }).context(Step::BindTcp.at("绑定 TCP 端口失败"))?;
     authorize(socket.local_addr()?.port()).await?;
-    Ok(socket.listen(128)?)
+    socket.listen(128).context(Step::ListenTcp.at("启动 TCP 监听失败"))
 }
 
 pub(crate) async fn listen(ip: Ipv6Addr, preferred: u16) -> Result<tokio::net::TcpListener> {
@@ -111,7 +112,7 @@ async fn bind_authorized_udp(
             Err(error) => {
                 lease.release_udp(port).await?;
                 if retries == 0 || !matches!(error.kind(), AddrInUse | PermissionDenied) {
-                    return Err(error.into());
+                    return Err(error).context(Step::BindUdp.at("绑定 UDP 端口失败"));
                 }
                 retries -= 1;
                 port = OsRng.gen_range(49152..=65535);
@@ -236,15 +237,21 @@ pub struct Network(Arc<Inner>);
 
 impl Network {
     pub async fn new(ip: Ipv6Addr, subnet: u8, seat: u8, device: Device) -> Result<Self> {
+        Self::open(ip, subnet, seat, device).await.map(|(network, _)| network)
+    }
+
+    pub(crate) async fn open(
+        ip: Ipv6Addr, subnet: u8, seat: u8, device: Device,
+    ) -> Result<(Self, Option<anyhow::Error>)> {
         ensure!(station(device.mac), "虚拟网卡的 MAC 地址无效。");
         ensure!(
             (1..=254).contains(&subnet) && (1..=CAPACITY).contains(&seat),
             "虚拟地址无效。"
         );
         // UDP is an optional fast path. TCP still works when the local port is busy.
-        let (wire, udp) = match Transport::bind(ip).await {
-            Ok((wire, udp)) => (Some(wire), Some(udp)),
-            Err(_) => (None, None),
+        let (wire, udp, udp_error) = match Transport::bind(ip).await {
+            Ok((wire, udp)) => (Some(wire), Some(udp), None),
+            Err(error) => (None, None, Some(error)),
         };
         // The host can receive one simultaneous broadcast per seat, with one
         // queued copy per destination, while periodic probes are also in flight.
@@ -260,7 +267,7 @@ impl Network {
             udp,
             tcp: pending,
         };
-        Ok(Self(Arc::new(Inner {
+        let network = Self(Arc::new(Inner {
             ip,
             subnet,
             seat,
@@ -270,7 +277,8 @@ impl Network {
             ports: Mutex::new(Some(ports)),
             wire,
             state: Mutex::new(Routing::default()),
-        })))
+        }));
+        Ok((network, udp_error))
     }
 
     pub fn endpoint(&self) -> [u8; 82] {
@@ -566,11 +574,11 @@ impl Network {
             tokio::select! {
                 _ = tick.tick() => self.probe_paths(),
                 read = ports.read.recv() => {
-                    let frame = read.ok_or_else(|| anyhow!("虚拟网卡已关闭。"))?;
+                    let frame = read.context(Step::TapClosed.at("虚拟网卡已关闭。"))?;
                     self.local_frame(&frame);
                 },
                 event = ports.tcp.recv() => {
-                    let event = event.ok_or_else(|| anyhow!("联机通道已关闭。"))?;
+                    let event = event.context(Step::RelayClosed.at("联机通道已关闭。"))?;
                     if let Some(id) = self.relay_target(&event) {
                         send(id, event.packet);
                     }

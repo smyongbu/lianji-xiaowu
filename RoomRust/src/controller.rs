@@ -3,7 +3,7 @@ use crate::{
     phone::Probe,
     platform,
     room::{self, Room},
-    telemetry::{Attempt, Code, Role, Stage},
+    telemetry::{Attempt, Code, Role, Stage, Step},
 };
 use anyhow::{bail, ensure, Context, Result};
 use parking_lot::Mutex;
@@ -16,21 +16,21 @@ use crate::network::{self, DEFAULT_PORT};
 fn parse_room(raw: &str) -> Result<(Ipv6Addr, u16)> {
     let raw = raw.trim();
     let (ip, port) = if let Some(inner) = raw.strip_prefix('[') {
-        let (ip, suffix) = inner.split_once(']').context("房间地址缺少右括号")?;
+        let (ip, suffix) = inner.split_once(']').context(Step::ParseAddress.at("房间地址缺少右括号"))?;
         let port = if suffix.is_empty() {
             DEFAULT_PORT
         } else {
-            let digits = suffix.strip_prefix(':').context("端口前需要冒号")?;
-            ensure!(digits.bytes().all(|b| b.is_ascii_digit()), "端口只能包含数字");
-            digits.parse::<u16>().context("端口范围为 1024 至 65535")?
+            let digits = suffix.strip_prefix(':').context(Step::ParsePort.at("端口前需要冒号"))?;
+            ensure!(digits.bytes().all(|b| b.is_ascii_digit()), Step::ParsePort.at("端口只能包含数字"));
+            digits.parse::<u16>().context(Step::ParsePort.at("端口范围为 1024 至 65535"))?
         };
         (ip, port)
     } else {
         (raw, DEFAULT_PORT)
     };
-    let ip = ip.parse().context("请填写房主的公网 IPv6 地址。")?;
-    ensure!(platform::public(ip), "请填写房主的公网 IPv6 地址。");
-    ensure!(port >= 1024, "端口范围为 1024 至 65535");
+    let ip = ip.parse().context(Step::ParseAddress.at("请填写房主的公网 IPv6 地址。"))?;
+    ensure!(platform::public(ip), Step::PublicAddress.at("请填写房主的公网 IPv6 地址。"));
+    ensure!(port >= 1024, Step::ParsePort.at("端口范围为 1024 至 65535"));
     Ok((ip, port))
 }
 #[derive(Default)]
@@ -195,10 +195,15 @@ impl Controller {
                 let (address, port) = if action == "join" {
                     attempt.enter(Stage::Address);
                     let remote = parse_room(cmd["address"].as_str().unwrap_or_default())
-                        .inspect_err(|_| self.metrics().record(attempt.event(Code::Invalid, None), None))?;
+                        .inspect_err(|error| {
+                            attempt.mark(Code::Invalid);
+                            self.metrics().record(attempt.failure(error), None);
+                        })?;
                     if own == remote.0 {
-                        self.metrics().record(attempt.event(Code::Invalid, None), None);
-                        bail!("不能加入自己的 IPv6 地址。");
+                        let error = anyhow::Error::new(Step::OwnAddress.at("不能加入自己的 IPv6 地址。"));
+                        attempt.mark(Code::Invalid);
+                        self.metrics().record(attempt.failure(&error), None);
+                        return Err(error);
                     }
                     remote
                 } else {
