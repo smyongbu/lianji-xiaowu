@@ -2179,7 +2179,6 @@ const setupBody = ipv6Guide.querySelector('.setup-body');
 const setupBookmarks = [...ipv6Guide.querySelectorAll('.setup-bookmarks button')];
 const setupHeadings = setupBookmarks.map(button =>
   byId(button.getAttribute('aria-controls')).querySelector('h3'));
-const setupModes = [...ipv6Guide.querySelectorAll('.setup-modes button')];
 
 function syncSetupBookmark() {
   const readingLine = setupBody.scrollTop + setupHeadings[0].offsetTop + 8;
@@ -2199,14 +2198,6 @@ function jumpToSetupSection(index) {
 setupBody.addEventListener('scroll', syncSetupBookmark, { passive: true });
 for (const [index, bookmark] of setupBookmarks.entries()) {
   bookmark.onclick = () => jumpToSetupSection(index);
-}
-for (const mode of setupModes) {
-  mode.onclick = () => {
-    for (const option of setupModes) {
-      option.setAttribute('aria-pressed', String(option === mode));
-      byId(option.getAttribute('aria-controls')).hidden = option !== mode;
-    }
-  };
 }
 byId('setup-back').onclick = () => ipv6Guide.close();
 const supportDetails = ipv6Guide.querySelector('#setup-diagnosis details');
@@ -2230,9 +2221,10 @@ function openIPv6Guide(failedTest = false) {
   const troubleshoot = failedTest && !!state?.address;
   const port = troubleshoot && state.diagnostics?.tcpPort;
   setText('setup-port', port ? '本次测试 TCP ' + port : '');
-  byId('setup-timeout').open = troubleshoot && state.message?.startsWith('未收到手机确认');
+  byId('setup-port').hidden = !port;
   ipv6Guide.showModal();
-  jumpToSetupSection(troubleshoot ? setupHeadings.length - 1 : 0);
+  const hostIndex = setupBookmarks.findIndex(bookmark => bookmark.getAttribute('aria-controls') === 'setup-host');
+  jumpToSetupSection(troubleshoot ? hostIndex : 0);
 }
 for (const button of document.querySelectorAll('[aria-controls="ipv6-guide"]')) {
   button.onclick = () => openIPv6Guide(button.id === 'access-help');

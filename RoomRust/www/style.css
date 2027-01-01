@@ -934,7 +934,6 @@ input[type=range]{min-width:0}
   color: var(--nav-text);
   font-size: 15px;
 }
-#setup-port:not(:empty) { margin-left: 8px; display: inline-block; color: var(--ink); }
 .setup-bookmarks button:hover { background: var(--nav-hover); }
 .setup-bookmarks [aria-current=location] { background: var(--nav-active); color: var(--deep); font-weight: 700; }
 .setup-body {
@@ -997,19 +996,10 @@ input[type=range]{min-width:0}
 }
 .setup-body details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
 .setup-body summary { color: var(--deep); }
+#setup-port { color: var(--deep); font-weight: 700; }
 .setup-quote { margin-top: 16px; padding: 12px 18px; background: var(--highlight); border-radius: 12px; }
 #isp-request { margin: 0 0 4px; user-select: text; color: var(--ink); }
 #copy-isp-status { color: var(--teal); margin-left: 10px; font-size: 13px; }
-.setup-modes { display: flex; margin: 14px 0; padding: 4px; border-radius: 11px; background: var(--soft); }
-.setup-modes button { flex: 1; color: var(--nav-text); }
-.setup-modes [aria-pressed=true] { background: var(--raised); color: var(--deep); box-shadow: 0 1px 5px #11112e24; font-weight: 700; }
-.setup-path { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
-.setup-path b { color: var(--deep); }
-.setup-path::before, .setup-path::after { content: ""; flex: 1; height: 2px; background: var(--accent-line); }
-.setup-path > :first-child { order: -1; }
-.setup-path > :nth-child(2) { order: 1; }
-.setup-path::after { order: 2; }
-.setup-path > :last-child { order: 3; }
 @media (max-width: 670px) {
   #ipv6-guide[open] {
     grid-template-areas: "bar" "bookmarks" "body";
@@ -1021,7 +1011,6 @@ input[type=range]{min-width:0}
   .setup-bar h2 { font-size: 17px; }
   .setup-bookmarks { flex-direction: row; border: 0; border-bottom: 1px solid var(--line); padding: 6px; gap: 2px; }
   .setup-bookmarks button { flex: 1; padding: 6px 0; justify-content: center; font-size: 13px; }
-  .setup-modes, .setup-path { font-size: 12px; }
   .setup-body { padding-block: 14px; }
   .setup-body h3 { font-size: 18px; }
 }

@@ -686,7 +686,7 @@
     <nav class="setup-bookmarks" aria-label="指南目录">
       <button type="button" aria-controls="setup-policy">政策</button>
       <button type="button" aria-controls="setup-diagnosis">排查</button>
-      <button type="button" aria-controls="setup-router">路由器</button>
+      <button type="button" aria-controls="setup-host">房主设置</button>
       <button type="button" aria-controls="setup-test">联机</button>
     </nav>
     <div class="setup-body" role="region" aria-label="IPv6 指南正文" tabindex="0">
@@ -725,44 +725,21 @@
           </div>
         </details>
       </section>
-      <section id="setup-router">
-        <h3 tabindex="-1">家里是哪台设备拨号？</h3>
-        <p>在路由器的「上网设置」里看连接方式。填了宽带账号和密码，通常就是路由器拨号。</p>
-        <div class="setup-modes" role="group" aria-label="拨号设备">
-          <button type="button" aria-controls="setup-modem" aria-pressed="true">光猫拨号</button>
-          <button type="button" aria-controls="setup-pppoe" aria-pressed="false">路由器拨号</button>
-          <button type="button" aria-controls="setup-unknown" aria-pressed="false">不确定</button>
-        </div>
-        <div id="setup-modem">
-          <div class="setup-path"><b>光猫</b><span>有线中继 / AP</span><span>电脑</span></div>
-          <p>视频里的小米路由器用网线接光猫。若直连光猫有公网 IPv6，经过路由器却没有，可在「路由器设置 → 上网设置 → 工作模式切换」选择<b>有线中继</b>，让光猫给电脑分配地址。</p>
-          <p>切换会短暂断网。先记下原设置，保存后记下新的管理地址。</p>
-          <details>
-            <summary>改成中继后，打不开路由器管理页？</summary>
-            <p>按光猫标签上的地址登录光猫。视频 1:10 的路径是「状态 → 用户侧信息 → 终端下挂设备信息」。其他型号可找「已连接设备」。按路由器名称或 MAC 地址找到它的 IP，在浏览器里输入这个 IP。重启后地址可能变化。</p>
-          </details>
-          <details>
-            <summary>没有中继选项怎么办？</summary>
-            <p>先查对应型号有没有 AP 模式。如果只需接有线设备，且直连光猫能拿到公网 IPv6，可以在光猫和电脑之间接普通非网管交换机。交换机用于扩展网口，Wi-Fi 仍需无线设备提供。</p>
-          </details>
-        </div>
-        <div id="setup-pppoe" hidden>
-          <div class="setup-path"><span>桥接光猫</span><b>拨号路由器</b><span>电脑</span></div>
-          <p>保留宽带拨号。在主路由器的「网络设置」里打开 IPv6，按运营商要求选择上网方式。若有「获取前缀（DHCPv6-PD）」选项，按需开启。局域网 IPv6 地址分配选「自动」。</p>
-          <p>保存后重连电脑。若路由器有 IPv6 地址却没有前缀，请运营商核对前缀下发情况。</p>
-        </div>
-        <div id="setup-unknown" hidden>
-          <p>先保留原来的上网方式。路由器显示「自动获取 IP」时，上一级可能是光猫，也可能是另一台路由器。请宽带客服或装维师傅确认拨号设备后再选。</p>
-          <p>在宿舍或公司使用统一网络，请联系网络管理员确认是否提供 IPv6。</p>
-        </div>
+      <section id="setup-host">
+        <h3 tabindex="-1">房主设置 IPv6 入站</h3>
+        <p>电脑已有公网 IPv6，但手机用移动数据扫码确认超时？先确认手机流量支持 IPv6，再检查入站规则。</p>
+        <h4>光猫或路由器</h4>
+        <p id="setup-port" hidden></p>
+        <p>在设备管理页找「IPv6 防火墙」或「IPv6 入站规则」。保持防火墙开启，只允许访问房主电脑的公网 IPv6 地址和测试提示里的 TCP 端口。</p>
+        <details>
+          <summary>找不到设置或没有管理权限？</summary>
+          <p>光猫或路由器由运营商提供，联系宽带客服，请他们核查 IPv6 入站规则。自购路由器可以找品牌客服，报设备型号和测试提示里的端口。</p>
+        </details>
+        <h4>Windows 防火墙</h4>
+        <p>联机小屋会为测试端口申请放行。若提示规则添加失败，按软件提示授权，并检查 Windows 防火墙服务。使用第三方防火墙时，也请检查联机小屋的入站规则。</p>
       </section>
       <section id="setup-test">
         <h3 tabindex="-1">确认朋友能连进房间</h3>
-        <p>视频前 1:40 演示接线和中继。房主按下方步骤测试，保留光猫的安全设置。</p>
-        <details id="setup-timeout">
-          <summary>手机确认超时怎么办？<span id="setup-port"></span></summary>
-          <p>先确认手机能用 IPv6，再检查光猫、路由器和 Windows 的入站规则。请保持防火墙开启，只放行这台电脑上联机小屋实际使用的端口。光猫没有相关设置时，请运营商协助。</p>
-        </details>
         <h4>加入朋友的房间</h4>
         <p>请房主发来最新的完整房间地址，返回「加入房间」粘贴。成员无需做房主公网测试。</p>
         <h4>自己当房主</h4>

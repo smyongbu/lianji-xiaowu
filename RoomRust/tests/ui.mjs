@@ -146,7 +146,7 @@ try {
     if (!await runInPage(id => document.activeElement === document.querySelector('#' + id + ' h3'), expected)) {
       fail('Wrong IPv6 guide step at ' + selector);
     }
-    if (expected === 'setup-test' && !await evaluate('document.querySelector("#setup-timeout").open && document.querySelector("#setup-port").textContent.includes("TCP 52631")')) {
+    if (expected === 'setup-host' && !await evaluate('!document.querySelector("#setup-port").hidden && document.querySelector("#setup-port").textContent.includes("TCP 52631")')) {
       fail('Missing test port after phone timeout');
     }
     await click('#setup-back');
@@ -241,24 +241,15 @@ try {
     await click('#copy-isp');
     await waitUntil('navigator.clipboard.copied === document.querySelector("#isp-request").textContent');
     await click('#setup-diagnosis summary');
-    await click('[aria-controls="setup-router"]');
-    for (const id of ['setup-pppoe', 'setup-unknown', 'setup-modem']) {
-      await click('[aria-controls="' + id + '"]');
-      const fits = await runInPage(mode => {
-        const page = document.querySelector('#ipv6-guide');
-        const controls = [...page.querySelectorAll('.setup-modes button')];
-        return controls.every(button => {
-          const panel = button.getAttribute('aria-controls');
-          return document.getElementById(panel).hidden === (panel !== mode) &&
-            button.getAttribute('aria-pressed') === String(panel === mode);
-        }) && [page, ...page.querySelectorAll('.setup-bookmarks, .setup-body')]
-          .every(node => node.scrollWidth <= node.clientWidth);
-      }, id);
-      if (!fits) fail('IPv6 router instructions at ' + width + ' mode ' + id);
-    }
-    await click('#setup-modem summary');
-    await waitUntil('document.querySelector("#setup-modem details").open');
-    await click('#setup-modem summary');
+    await click('[aria-controls="setup-host"]');
+    await waitUntil('document.activeElement === document.querySelector("#setup-host h3") && document.querySelector("#setup-port").hidden');
+    await click('#setup-host summary');
+    await waitUntil('document.querySelector("#setup-host details").open');
+    const hostFits = await runInPage(() =>
+      [...document.querySelectorAll('#ipv6-guide, .setup-bookmarks, .setup-body')]
+        .every(node => node.scrollWidth <= node.clientWidth));
+    if (!hostFits) fail('IPv6 hosting instructions at ' + width);
+    await click('#setup-host summary');
     await click('[aria-controls="setup-test"]');
     await waitUntil(`document.querySelector('[aria-controls="setup-test"][aria-current="location"]') !== null`);
     const lastChapterAligned = await runInPage(() => {
@@ -329,7 +320,7 @@ try {
           });
           if (!correct) fail('Unexpected host timeout message at width ' + width);
         }
-        await checkIPv6Help('#access-help', 'setup-test');
+        await checkIPv6Help('#access-help', 'setup-host');
         await waitUntil('document.querySelector("#access-dialog[open]")?.dataset.result === "failed"');
         await size(1200, 842);
         await click('#access-retry');
