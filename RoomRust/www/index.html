@@ -136,7 +136,7 @@
           </button>
           <p id="ipv6-status" role="status" hidden>
             未检测到公网 IPv6
-            <button class="ipv6-help" type="button" aria-haspopup="dialog" aria-controls="guide">查看联机帮助</button>
+            <button class="ipv6-help" type="button" aria-haspopup="dialog" aria-controls="ipv6-guide">如何开通 IPv6</button>
           </p>
         </div>
       </section>
@@ -491,7 +491,7 @@
       <p id="join-offline" role="status" hidden>与本机服务连接中断，正在重试。</p>
       <p id="join-ipv6" role="status" hidden>
         未检测到公网 IPv6，请检查路由器和网卡设置。
-        <button class="plain ipv6-help" type="button" aria-haspopup="dialog" aria-controls="guide">查看联机帮助</button>
+        <button class="plain ipv6-help" type="button" aria-haspopup="dialog" aria-controls="ipv6-guide">如何开通 IPv6</button>
       </p>
       <p id="address-error" role="alert" hidden></p>
       <p id="join-privacy" class="join-privacy">仅加入可信房间。联机时成员会交换公网 IPv6 地址。</p>
@@ -533,7 +533,7 @@
         <p id="copy-status" role="status"></p>
         <input id="check-url" readonly aria-label="临时验证链接" hidden>
       </div>
-    <button class="plain ipv6-help" id="access-help" type="button" aria-haspopup="dialog" aria-controls="guide" hidden>查看联机帮助</button>
+    <button class="plain ipv6-help" id="access-help" type="button" aria-haspopup="dialog" aria-controls="ipv6-guide" hidden>查看 IPv6 排查步骤</button>
     <div class="row" id="access-actions">
       <button class="secondary" id="access-dismiss">取消测试</button>
       <button class="primary" id="access-retry" hidden>重新测试</button>
@@ -672,9 +672,102 @@
     </form>
   </dialog>
 
+  <dialog id="ipv6-guide" aria-labelledby="ipv6-title">
+    <div class="setup-bar">
+      <button type="button" id="setup-back" aria-label="返回上一页" autofocus>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      </button>
+      <h2 id="ipv6-title">开通公网 IPv6</h2>
+      <a href="https://www.bilibili.com/video/BV1apeGzREHQ/" target="_blank" rel="noopener noreferrer">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg>
+        看视频
+      </a>
+    </div>
+    <nav class="setup-steps" aria-label="开通步骤">
+      <button type="button" aria-controls="setup-computer"><span aria-hidden="true">1</span><b>电脑</b></button>
+      <button type="button" aria-controls="setup-isp"><span aria-hidden="true">2</span><b>宽带</b></button>
+      <button type="button" aria-controls="setup-router"><span aria-hidden="true">3</span><b>路由器</b></button>
+      <button type="button" aria-controls="setup-test"><span aria-hidden="true">4</span><b>联机</b></button>
+    </nav>
+    <div class="setup-body">
+      <div id="setup-status" role="status"></div>
+      <section id="setup-computer">
+        <h3 tabindex="-1">检查电脑的 IPv6 设置</h3>
+        <p>房主和成员都需要公网 IPv6。已检测到地址时，可直接点「联机」。</p>
+        <ol>
+          <li>按 <kbd>Win</kbd> + <kbd>R</kbd>，输入 <code>ncpa.cpl</code>，按回车。</li>
+          <li>右键已连接的 <b>Wi-Fi</b> 或 <b>以太网</b>，打开「属性」。</li>
+          <li>勾选 <b>Internet 协议版本 6 (TCP/IPv6)</b>，点「确定」。重新连接网络，等上方状态更新。</li>
+        </ol>
+        <details>
+          <summary>为什么有 IPv6 地址却检测不到？</summary>
+          <p>在命令提示符输入 <code>ipconfig</code>，找到正在上网的网卡。如果只看到 fe80 开头的本地链接地址，或 fc、fd 开头的本地地址，还需要检查宽带和路由器。</p>
+        </details>
+      </section>
+      <section id="setup-isp" hidden>
+        <h3 tabindex="-1">确认宽带已经开通 IPv6</h3>
+        <p>光猫拨号时，把电脑接到光猫能上网的 LAN 口。如果直连有公网 IPv6，经过路由器却没有，下一步检查路由器。</p>
+        <p>路由器拨号时，保留原接线，在路由器的上网状态里查看 IPv6 地址和前缀。不清楚谁拨号或找不到地址时，联系宽带客服。</p>
+        <div class="setup-quote">
+          <p id="isp-request">请帮我查一下这条宽带有没有开通 IPv6。如果没有，麻烦帮我开通。请再确认是光猫还是路由器拨号，能不能给家里的设备分配公网 IPv6 地址？</p>
+          <button type="button" class="plain" id="copy-isp">复制给客服</button>
+          <span id="copy-isp-status" role="status"></span>
+        </div>
+      </section>
+      <section id="setup-router" hidden>
+        <h3 tabindex="-1">家里是哪台设备拨号？</h3>
+        <p>在路由器的「上网设置」里看连接方式。填了宽带账号和密码，通常就是路由器拨号。</p>
+        <div class="setup-modes" role="group" aria-label="拨号设备">
+          <button type="button" aria-controls="setup-modem" aria-pressed="true">光猫拨号</button>
+          <button type="button" aria-controls="setup-pppoe" aria-pressed="false">路由器拨号</button>
+          <button type="button" aria-controls="setup-unknown" aria-pressed="false">不确定</button>
+        </div>
+        <div id="setup-modem">
+          <div class="setup-path"><b>光猫</b><span>有线中继 / AP</span><span>电脑</span></div>
+          <p>视频里的小米路由器用网线接光猫。若直连光猫有公网 IPv6，经过路由器却没有，可在「路由器设置 → 上网设置 → 工作模式切换」选择<b>有线中继</b>，让光猫给电脑分配地址。</p>
+          <p>切换会短暂断网。先记下原设置，保存后记下新的管理地址。</p>
+          <details>
+            <summary>改成中继后，打不开路由器管理页？</summary>
+            <p>按光猫标签上的地址登录光猫。视频 1:10 的路径是「状态 → 用户侧信息 → 终端下挂设备信息」。其他型号可找「已连接设备」。按路由器名称或 MAC 地址找到它的 IP，在浏览器里输入这个 IP。重启后地址可能变化。</p>
+          </details>
+          <details>
+            <summary>没有中继选项怎么办？</summary>
+            <p>先查对应型号有没有 AP 模式。如果只需接有线设备，且直连光猫能拿到公网 IPv6，可以在光猫和电脑之间接普通非网管交换机。交换机用于扩展网口，Wi-Fi 仍需无线设备提供。</p>
+          </details>
+        </div>
+        <div id="setup-pppoe" hidden>
+          <div class="setup-path"><span>桥接光猫</span><b>拨号路由器</b><span>电脑</span></div>
+          <p>保留宽带拨号。在主路由器的「网络设置」里打开 IPv6，按运营商要求选择上网方式。若有「获取前缀（DHCPv6-PD）」选项，按需开启。局域网 IPv6 地址分配选「自动」。</p>
+          <p>保存后重连电脑。如果路由器有 IPv6 地址，电脑仍然没有，请让运营商核对是否下发了 IPv6 前缀。</p>
+        </div>
+        <div id="setup-unknown" hidden>
+          <p>先保留原来的上网方式。路由器显示「自动获取 IP」时，上一级可能是光猫，也可能是另一台路由器。请宽带客服或装维师傅确认拨号设备后再选。</p>
+          <p>在宿舍或公司使用统一网络，请联系网络管理员确认是否提供 IPv6。</p>
+        </div>
+      </section>
+      <section id="setup-test" hidden>
+        <h3 tabindex="-1">确认朋友能连进房间</h3>
+        <p>视频前 1:40 演示接线和中继。房主按下方步骤测试，保留光猫的安全设置。</p>
+        <details id="setup-timeout">
+          <summary>手机确认超时怎么办？<span id="setup-port"></span></summary>
+          <p>先确认手机能用 IPv6，再检查光猫、路由器和 Windows 的入站规则。请保持防火墙开启，只放行这台电脑上联机小屋实际使用的端口。光猫没有相关设置时，请运营商协助。</p>
+        </details>
+        <h4>加入朋友的房间</h4>
+        <p>请房主发来最新的完整房间地址，返回「加入房间」粘贴。成员无需做房主公网测试。</p>
+        <h4>自己当房主</h4>
+        <p>回到首页，点「房主公网测试」。手机关掉 Wi-Fi，使用支持 IPv6 的移动数据扫码，点「确认测试」。通过后再创建房间，邀请朋友加入。</p>
+      </section>
+    </div>
+    <div class="setup-actions">
+      <button class="plain" id="setup-prev" type="button">上一步</button>
+      <button class="primary" id="setup-next" type="button">下一步</button>
+    </div>
+  </dialog>
+
   <dialog id="guide" aria-labelledby="help-title">
     <form method="dialog">
       <h2 id="help-title">联机帮助</h2>
+      <button type="button" class="plain" id="setup-entry" aria-controls="ipv6-guide" aria-haspopup="dialog">IPv6 开通指南</button>
       <button class="plain" aria-label="关闭帮助" autofocus>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m2.5 2.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>

@@ -887,7 +887,134 @@ input[type=range]{min-width:0}
   text-decoration: none;
   border-radius: 10px;
 }
-#ipv6-tutorial.recommended { outline: 2px solid var(--deep); outline-offset: 5px; }
+/* IPv6 开通指南。字体从项目 fonts/SourceHanSansSC-Regular.otf 按本页文字取子集。 */
+@font-face {
+  font-family: RoomSetup;
+  src: url("/setup.woff2") format("woff2");
+}
+#setup-entry, .ipv6-help, #ipv6-guide { font-family: RoomSetup, sans-serif; }
+#setup-entry { margin-left: auto; margin-right: 12px; }
+#ipv6-guide {
+  --gutter: clamp(16px, 3vw, 32px);
+  width: min(810px, 96vw);
+  height: 540px;
+  padding: 0;
+  overflow: hidden;
+}
+#ipv6-guide[open] {
+  display: grid;
+  grid-template-areas: "bar bar" "steps body" "steps actions";
+  grid-template-columns: 158px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.setup-bar, .setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--gutter);
+}
+.setup-bar {
+  grid-area: bar;
+  border-bottom: 1px solid var(--line);
+  padding-left: 18px;
+}
+#setup-back { width: 34px; }
+#setup-back:hover { background: var(--soft); }
+.setup-bar a { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.setup-steps {
+  grid-area: steps;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 14px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.setup-steps button {
+  padding: 10px 14px;
+  gap: 12px;
+  justify-content: flex-start;
+  color: var(--nav-text);
+  font-size: 15px;
+}
+.setup-steps b { font-weight: inherit; }
+#setup-port:not(:empty) { margin-left: 8px; display: inline-block; color: var(--ink); }
+.setup-steps span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 13px;
+  border: 1px solid var(--stroke);
+}
+.setup-steps button:hover { background: var(--nav-hover); }
+.setup-steps [aria-current=step] { background: var(--nav-active); color: var(--deep); font-weight: 700; }
+.setup-steps [aria-current=step] span { color: white; background: var(--purple); border-color: transparent; }
+.setup-body {
+  grid-area: body;
+  padding: 22px var(--gutter);
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.8;
+}
+#setup-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--warning);
+}
+#setup-status::before { content: ""; width: 8px; height: 8px; background: currentColor; border-radius: 50%; }
+#setup-status.available { color: var(--teal); }
+.setup-body h3 { margin: 12px 0 8px; font-weight: 700; font-size: 20px; outline: none; }
+.setup-body h4 { margin: 16px 0 0; color: var(--deep); font-size: 15px; }
+.setup-body p { font-size: 14px; line-height: 1.8; color: var(--nav-text); }
+.setup-body ol { padding-left: 1.6em; margin: 16px 0; }
+.setup-body li { margin: 10px 0; padding-left: 4px; }
+.setup-body li::marker { color: var(--deep); font-weight: bold; }
+.setup-body :is(code, kbd) {
+  font: inherit;
+  background: var(--soft);
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  user-select: text;
+}
+.setup-body details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.setup-body summary { color: var(--deep); }
+.setup-quote { margin-top: 16px; padding: 12px 18px; background: var(--highlight); border-radius: 12px; }
+#isp-request { margin: 0 0 4px; user-select: text; color: var(--ink); }
+#copy-isp-status { color: var(--teal); margin-left: 10px; font-size: 13px; }
+.setup-modes { display: flex; margin: 14px 0; padding: 4px; border-radius: 11px; background: var(--soft); }
+.setup-modes button { flex: 1; color: var(--nav-text); }
+.setup-modes [aria-pressed=true] { background: var(--raised); color: var(--deep); box-shadow: 0 1px 5px #11112e24; font-weight: 700; }
+.setup-path { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+.setup-path b { color: var(--deep); }
+.setup-path::before, .setup-path::after { content: ""; flex: 1; height: 2px; background: var(--accent-line); }
+.setup-path > :first-child { order: -1; }
+.setup-path > :nth-child(2) { order: 1; }
+.setup-path::after { order: 2; }
+.setup-path > :last-child { order: 3; }
+.setup-actions { grid-area: actions; border-top: 1px solid var(--line); }
+#setup-next { margin-left: auto; }
+@media (max-width: 670px) {
+  #ipv6-guide[open] {
+    grid-template-areas: "bar" "steps" "body" "actions";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+  .setup-bar { padding: 8px 12px; gap: 6px; }
+  .setup-bar h2 { font-size: 17px; }
+  .setup-steps { flex-direction: row; border: 0; padding: 6px; gap: 2px; }
+  .setup-steps button { flex: 1; padding: 6px 0; justify-content: center; font-size: 13px; gap: 4px; }
+  .setup-steps span { width: 19px; height: 19px; font-size: 11px; }
+  .setup-modes, .setup-path { font-size: 12px; }
+  .setup-body { padding-block: 14px; }
+  .setup-body h3 { font-size: 18px; }
+  .setup-actions { padding-block: 8px; }
+}
 .help-videos img {
   display: block;
   width: 100%;

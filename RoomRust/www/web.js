@@ -197,6 +197,7 @@ function toast(message) {
 
 function setOnline(active) {
   online = active;
+  updateSetupStatus();
   if (!active) {
     roomTalk.close();
   }
@@ -1627,7 +1628,7 @@ function setupDemo() {
     } else if (name === 'check-passed') {
       room.message = '房主公网测试通过。手机已连到 TCP 52631。';
     } else if (name === 'check-expired') {
-      Object.assign(room, { phase: 'error', message: '未收到手机确认。请先检查移动数据是否支持 IPv6，再检查 Windows 防火墙和路由器的 TCP 52631 入站规则。' });
+      Object.assign(room, { phase: 'error', diagnostics: { tcpPort: '52631' }, message: '未收到手机确认。请先检查移动数据是否支持 IPv6，再检查 Windows 防火墙和路由器的 TCP 52631 入站规则。' });
     } else if (name === 'waiting') {
       Object.assign(room, { phase: 'waiting', address, code: '028179' });
     } else if (name === 'error') {
@@ -1669,7 +1670,7 @@ function setupDemo() {
   }
   scene.onchange = reset;
   byId('demo-reset').onclick = reset;
-  const initialScene = { '#demo-voice': 'voice', '#demo-mixed': 'member', '#demo-native': 'member' };
+  const initialScene = { '#demo-ipv6': 'no-ipv6', '#demo-voice': 'voice', '#demo-mixed': 'member', '#demo-native': 'member' };
   loadScene(initialScene[location.hash] || 'home');
 
   return command => {
@@ -1768,7 +1769,7 @@ function setupDemo() {
 
 const preview = !window.chrome?.webview && (['17895', '17896'].includes(location.port) ||
   location.port === '17900' || (location.port === '17891' && location.search === '?preview'));
-const isDemoHash = () => ['#demo', '#demo-dark', '#demo-light', '#demo-voice', '#demo-mixed', '#demo-native'].includes(location.hash);
+const isDemoHash = () => ['#demo', '#demo-ipv6', '#demo-dark', '#demo-light', '#demo-voice', '#demo-mixed', '#demo-native'].includes(location.hash);
 function syncDesktopTheme(choice, ready = false) {
   if (!window.chrome?.webview) return;
   const titlebarVisible = ready && desktopTitlebarVisible();
@@ -2172,15 +2173,77 @@ byId('copy').addEventListener('click', async () => {
     toast('地址已选中，请按 Ctrl + C 复制。');
   }
 });
-function openGuide(highlightIPv6 = false) {
-  const tutorial = byId('ipv6-tutorial');
-  tutorial.classList.toggle('recommended', highlightIPv6);
-  byId('guide').showModal();
-  if (highlightIPv6) tutorial.focus();
+byId('help').addEventListener('click', () => byId('guide').showModal());
+
+const ipv6Guide = byId('ipv6-guide');
+const setupSteps = [...ipv6Guide.querySelectorAll('.setup-steps button')];
+const setupModes = [...ipv6Guide.querySelectorAll('.setup-modes button')];
+let setupStep = 0;
+
+function updateSetupStatus() {
+  if (!ipv6Guide.open) return;
+  const canCheck = online && ['idle', 'error'].includes(state.phase);
+  const hasAddress = canCheck && !!state.address;
+  const message = !online ? '本机服务连接中断，正在重试'
+    : !canCheck ? '回到联机首页后可检查本机地址'
+    : hasAddress ? '已检测到公网 IPv6 地址' : '未检测到公网 IPv6 地址';
+  byId('setup-status').classList.toggle('available', hasAddress);
+  setText('setup-status', (demoRequest ? '演示 · ' : '') + message);
 }
-byId('help').addEventListener('click', () => openGuide());
-for (const button of document.querySelectorAll('.ipv6-help')) {
-  button.addEventListener('click', () => openGuide(true));
+
+function showSetupStep(index) {
+  setupStep = index;
+  for (const [i, button] of setupSteps.entries()) {
+    button.setAttribute('aria-current', i === index ? 'step' : 'false');
+    byId(button.getAttribute('aria-controls')).hidden = i !== index;
+  }
+  byId('setup-prev').hidden = index === 0;
+  const next = setupSteps[index + 1];
+  setText('setup-next', next ? '下一步 · ' + next.querySelector('b').textContent : '返回');
+  ipv6Guide.querySelector('.setup-body').scrollTop = 0;
+  ipv6Guide.querySelector('section:not([hidden]) h3').focus({ preventScroll: true });
+}
+
+for (const [index, step] of setupSteps.entries()) {
+  step.onclick = () => showSetupStep(index);
+}
+for (const mode of setupModes) {
+  mode.onclick = () => {
+    for (const option of setupModes) {
+      option.setAttribute('aria-pressed', String(option === mode));
+      byId(option.getAttribute('aria-controls')).hidden = option !== mode;
+    }
+  };
+}
+byId('setup-back').onclick = () => ipv6Guide.close();
+byId('setup-prev').onclick = () => showSetupStep(setupStep - 1);
+byId('setup-next').onclick = () => {
+  if (setupStep === setupSteps.length - 1) ipv6Guide.close();
+  else showSetupStep(setupStep + 1);
+};
+byId('copy-isp').onclick = async () => {
+  const message = byId('isp-request');
+  try {
+    await navigator.clipboard.writeText(message.textContent);
+    setText('copy-isp-status', '已复制');
+  } catch {
+    window.getSelection().selectAllChildren(message);
+    setText('copy-isp-status', '已选中，请按 Ctrl + C 复制');
+  }
+};
+
+function openIPv6Guide(failedTest = false) {
+  setText('copy-isp-status', '');
+  const troubleshoot = failedTest && !!state?.address;
+  const port = troubleshoot && state.diagnostics?.tcpPort;
+  setText('setup-port', port ? '本次测试 TCP ' + port : '');
+  byId('setup-timeout').open = troubleshoot && state.message?.startsWith('未收到手机确认');
+  ipv6Guide.showModal();
+  updateSetupStatus();
+  showSetupStep(troubleshoot ? setupSteps.length - 1 : 0);
+}
+for (const button of document.querySelectorAll('[aria-controls="ipv6-guide"]')) {
+  button.onclick = () => openIPv6Guide(button.id === 'access-help');
 }
 const contactStatus = byId('contact-status');
 byId('guide').addEventListener('close', () => { contactStatus.textContent = ''; });
@@ -2206,6 +2269,7 @@ async function startInterface() {
     await syncDesktopTheme(document.documentElement.dataset.theme, true);
   } else {
     await poll();
+    if (demoRequest && location.hash === '#demo-ipv6') openIPv6Guide();
   }
 }
 

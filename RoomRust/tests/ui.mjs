@@ -142,13 +142,17 @@ try {
       fail('IPv6 help is hidden at ' + selector);
     }
     await click(selector);
-    await waitUntil('document.querySelector("#guide").open && document.activeElement.id === "ipv6-tutorial"');
-    await evaluate('document.querySelector("#guide form button").focus()');
-    if (await evaluate('getComputedStyle(document.querySelector("#ipv6-tutorial")).outlineStyle === "none"')) {
-      fail('IPv6 tutorial lost its highlight at ' + selector);
+    await waitUntil('document.querySelector("#ipv6-guide").open');
+    const expected = selector === '#access-help' && await evaluate('document.querySelector("#setup-status").classList.contains("available")')
+      ? 'setup-test' : 'setup-computer';
+    if (!await runInPage(id => document.activeElement === document.querySelector('#' + id + ' h3'), expected)) {
+      fail('Wrong IPv6 guide step at ' + selector);
     }
-    await click('#guide form button');
-    await waitUntil('!document.querySelector("#guide").open');
+    if (expected === 'setup-test' && !await evaluate('document.querySelector("#setup-timeout").open && document.querySelector("#setup-port").textContent.includes("TCP 52631")')) {
+      fail('Missing test port after phone timeout');
+    }
+    await click('#setup-back');
+    await waitUntil('!document.querySelector("#ipv6-guide").open');
   }
   active = 'help-videos';
   for (const [theme, width] of [['dark', 1200], ['light', 531], ['dark', 489], ['light', 350]]) {
@@ -222,8 +226,38 @@ try {
     await click('[data-copy="contact-group"]');
     await waitUntil('navigator.clipboard.copied === "1134415941" && document.querySelector("#contact-status").textContent === "群号已复制"');
     if (Math.abs(await copyTop() - beforeCopy) > 1) fail('Copy feedback shifted contacts at ' + width);
+    await click('#setup-entry');
+    await waitUntil('document.querySelector("#ipv6-guide").open');
+    await click('#setup-next');
+    await click('#copy-isp');
+    await waitUntil('navigator.clipboard.copied === document.querySelector("#isp-request").textContent');
+    await click('#setup-next');
+    for (const id of ['setup-pppoe', 'setup-unknown', 'setup-modem']) {
+      await click('[aria-controls="' + id + '"]');
+      const fits = await runInPage(mode => {
+        const page = document.querySelector('#ipv6-guide');
+        const controls = [...page.querySelectorAll('.setup-modes button')];
+        return controls.every(button => {
+          const panel = button.getAttribute('aria-controls');
+          return document.getElementById(panel).hidden === (panel !== mode) &&
+            button.getAttribute('aria-pressed') === String(panel === mode);
+        }) && [page, ...page.querySelectorAll('.setup-steps, .setup-body, .setup-actions')]
+          .every(node => node.scrollWidth <= node.clientWidth);
+      }, id);
+      if (!fits) fail('IPv6 router instructions at ' + width + ' mode ' + id);
+    }
+    await click('#setup-modem summary');
+    await waitUntil('document.querySelector("#setup-modem details").open');
+    await click('#setup-modem summary');
+    await click('#setup-next');
+    await waitUntil('!document.querySelector("#setup-test").hidden');
+    await click('#setup-prev');
+    await waitUntil('!document.querySelector("#setup-router").hidden');
+    await click('[aria-controls="setup-test"]');
+    await click('#setup-next');
+    await waitUntil('!document.querySelector("#ipv6-guide").open && document.querySelector("#guide").open');
     await runInPage(() => { delete navigator.clipboard; });
-    await click('#guide form button');
+    await click('#guide [aria-label="关闭帮助"]');
     if (!await evaluate('!document.querySelector("#guide").open')) fail('Help did not close');
   }
   await choose("dark");
@@ -540,10 +574,8 @@ try {
   await checkIPv6Help('#access-help');
   await click('#access-dismiss');
   await click('#help');
-  if (await evaluate('document.querySelector("#ipv6-tutorial").classList.contains("recommended")')) {
-    fail('General help retained the IPv6 highlight');
-  }
-  await click('#guide form button');
+  await checkIPv6Help('#setup-entry');
+  await click('#guide [aria-label="关闭帮助"]');
 
   // An empty address is how the backend reports both local-only IPv6 and no IPv6.
   const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: '(' + (() => {
@@ -576,7 +608,11 @@ try {
   }
   if (await evaluate('!!document.querySelector("dialog[open]")')) fail('IPv6 help opened automatically');
   await checkIPv6Help('#ipv6-status button');
+  await click('#ipv6-status button');
+  await waitUntil('document.querySelector("#setup-status").textContent.includes("未检测到")');
   await evaluate('window.startupAddress = "240e::1"');
+  await waitUntil('document.querySelector("#setup-status").textContent.includes("已检测到")');
+  await click('#setup-back');
   await waitUntil('document.querySelector("#join-ipv6").hidden');
   await waitUntil('document.querySelector("#ipv6-status").hidden && !document.querySelector("#create").disabled');
   if (!await evaluate('window.startupCommands.length === 0 && !document.querySelector("dialog[open]")')) {
