@@ -964,7 +964,6 @@ input[type=range]{min-width:0}
   font-size: 13px;
 }
 #setup-policy b { color: var(--ink); }
-#setup-policy p + p { margin-top: 14px; }
 #setup-diagnosis h3 { margin-bottom: 6px; }
 #setup-diagnosis h4 { margin-top: 10px; }
 #setup-diagnosis h4 + p { margin-top: 4px; }
@@ -975,8 +974,9 @@ input[type=range]{min-width:0}
   gap: 16px;
 }
 .setup-phone img { flex: none; border-radius: 8px; }
-.setup-phone p:first-child { margin-top: 0; }
-.setup-phone b, .setup-support b { color: var(--ink); }
+.setup-phone p { margin: 0; }
+.setup-phone b { white-space: nowrap; }
+#setup-diagnosis b { color: var(--ink); }
 .setup-support {
   justify-content: space-between;
   flex-wrap: wrap;
