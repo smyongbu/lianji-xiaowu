@@ -996,7 +996,24 @@ input[type=range]{min-width:0}
 }
 .setup-body details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
 .setup-body summary { color: var(--deep); }
-#setup-port { color: var(--deep); font-weight: 700; }
+#setup-host b { color: var(--ink); }
+#setup-host #setup-port { color: var(--deep); white-space: nowrap; }
+.setup-firewall {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.setup-firewall h4 { margin-top: 0; }
+.setup-firewall img {
+  /* Show the SPI controls in the original 2148 × 1080 modem screenshot. */
+  object-fit: none;
+  object-position: 47.5% 26.6%;
+  border-radius: 8px;
+}
+#setup-host details { margin-top: 10px; padding-top: 8px; }
 .setup-quote { margin-top: 16px; padding: 12px 18px; background: var(--highlight); border-radius: 12px; }
 #isp-request { margin: 0 0 4px; user-select: text; color: var(--ink); }
 #copy-isp-status { color: var(--teal); margin-left: 10px; font-size: 13px; }

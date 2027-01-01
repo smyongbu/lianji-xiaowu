@@ -2200,10 +2200,12 @@ for (const [index, bookmark] of setupBookmarks.entries()) {
   bookmark.onclick = () => jumpToSetupSection(index);
 }
 byId('setup-back').onclick = () => ipv6Guide.close();
-const supportDetails = ipv6Guide.querySelector('#setup-diagnosis details');
-supportDetails.ontoggle = () => {
-  if (supportDetails.open) supportDetails.scrollIntoView({ block: 'nearest' });
-};
+const setupDetails = setupBody.querySelectorAll('details');
+for (const details of setupDetails) {
+  details.ontoggle = () => {
+    if (details.open) details.scrollIntoView({ block: 'nearest' });
+  };
+}
 byId('copy-isp').onclick = async () => {
   const message = byId('isp-request');
   try {
@@ -2216,12 +2218,11 @@ byId('copy-isp').onclick = async () => {
 };
 
 function openIPv6Guide(failedTest = false) {
-  supportDetails.open = false;
+  for (const details of setupDetails) details.open = false;
   setText('copy-isp-status', '');
   const troubleshoot = failedTest && !!state?.address;
   const port = troubleshoot && state.diagnostics?.tcpPort;
-  setText('setup-port', port ? '本次测试 TCP ' + port : '');
-  byId('setup-port').hidden = !port;
+  setText('setup-port', port ? ' TCP ' + port : '本次测试的 TCP 端口');
   ipv6Guide.showModal();
   const hostIndex = setupBookmarks.findIndex(bookmark => bookmark.getAttribute('aria-controls') === 'setup-host');
   jumpToSetupSection(troubleshoot ? hostIndex : 0);
