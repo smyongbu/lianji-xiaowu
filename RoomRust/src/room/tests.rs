@@ -72,9 +72,39 @@ async fn next(rx: &mut mpsc::Receiver<Vec<u8>>) -> Vec<u8> {
 }
 
 #[tokio::test]
+async fn join_reports_the_stage_that_actually_failed() {
+    let mut attempt = Attempt::new(Role::Join, Stage::Room);
+    let short = Duration::from_millis(35);
+    let error = request_join(&mut attempt, std::future::pending(), b"test", short)
+        .await.err().unwrap();
+    let tcp = attempt.failure(&error);
+    assert_eq!((tcp.stage, tcp.code), (Stage::Tcp, Code::Timeout));
+    assert!(tcp.ms >= 30);
+
+    let listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let peer = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        socket.write_all(b"invalid handshake").await.unwrap();
+    });
+    let guest = start(false, Ipv6Addr::LOCALHOST, port, "测试".into()).await.unwrap();
+    wait(&guest, |state| state["phase"] == "error").await;
+    let handshake = guest.failure().unwrap();
+    assert_eq!(handshake.stage, Stage::Handshake);
+    assert_ne!(handshake.code, Code::Timeout);
+    peer.await.unwrap();
+
+    let (mut stream, _silent_host) = tokio::io::duplex(1024);
+    let error = wait_approval(&mut attempt, &mut stream, short).await.unwrap_err();
+    let approval = attempt.failure(&error);
+    assert_eq!((approval.stage, approval.code), (Stage::Approval, Code::Timeout));
+    assert!(approval.ms >= 30);
+}
+
+#[tokio::test]
 async fn avatar_and_nickname_are_visible_before_approval() {
     let (host, port) = host().await;
-    let guest = start_bound(None, Ipv6Addr::LOCALHOST, port, "小麦".into(), 11).unwrap();
+    let guest = start_bound(None, Ipv6Addr::LOCALHOST, port, "小麦".into(), 11, Metrics::default()).unwrap();
     let waiting = wait(&guest, |s| s["phase"] == "waiting").await;
     let status = wait(&host, |s| s["peers"][0]["pending"] == true).await;
     let request = &status["peers"][0];

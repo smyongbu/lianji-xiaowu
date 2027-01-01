@@ -9,6 +9,7 @@ use crate::{
     direct::{DirectEndpoint, DirectFiles},
     files::{failure, DATA, HEADER, MAX_FRAME, TAG},
     network::{station, Device, Network, Peer},
+    telemetry::{Attempt, Code, Failure, Metrics, Role, Stage},
 };
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use parking_lot::Mutex;
@@ -103,6 +104,7 @@ struct State {
     address: Ipv6Addr,
     port: u16,
     message: String,
+    failure: Option<Failure>,
     code: String,
     nickname: String,
     subnet: u8,
@@ -149,7 +151,7 @@ pub async fn start(
     } else {
         None
     };
-    start_bound(listener, address, port, nickname, 0)
+    start_bound(listener, address, port, nickname, 0, Metrics::default())
 }
 
 pub(crate) fn start_bound(
@@ -158,6 +160,7 @@ pub(crate) fn start_bound(
     port: u16,
     nickname: String,
     avatar: u8,
+    metrics: Metrics,
 ) -> Result<Arc<Room>> {
     let host = listener.is_some();
     let port = match &listener {
@@ -170,6 +173,7 @@ pub(crate) fn start_bound(
         address,
         port,
         message: String::new(),
+        failure: None,
         code: String::new(),
         nickname,
         subnet: 0,
@@ -197,20 +201,24 @@ pub(crate) fn start_bound(
     });
     // The session owns no Room handle. Closing the last view cancels its tasks.
     tokio::spawn(async move {
+        let mut attempt = Attempt::new(if host { Role::Host } else { Role::Join }, Stage::Room);
         let run = async {
             if let Some(listener) = listener {
-                create(&state, address, listener).await
+                create(&state, address, listener, &mut attempt, metrics).await
             } else {
-                join(&state, address, port, avatar).await
+                join(&state, address, port, avatar, &mut attempt, metrics).await
             }
         };
         let err = tokio::select! {
             _ = done.changed() => None,
-            result = run => Some(result.err().map(|e| format!("{e:#}")).unwrap_or_else(|| "连接已关闭。".into())),
+            result = run => Some(result.err().unwrap_or_else(|| anyhow!("连接已关闭。"))),
         };
+        // Capture the typed cause before the UI converts it to a localized message.
+        let failure = err.as_ref().map(|error| attempt.failure(error));
         let mut s = state.lock();
         s.phase = if err.is_some() { "error" } else { "idle" };
-        s.message = err.unwrap_or_default();
+        s.failure = failure;
+        s.message = err.map(|error| format!("{error:#}")).unwrap_or_default();
         s.network = None;
         s.direct = None;
         s.inbox.clear();
@@ -228,6 +236,10 @@ impl Drop for Room {
 }
 
 impl Room {
+    pub(crate) fn failure(&self) -> Option<Failure> {
+        self.state.lock().failure
+    }
+
     pub fn stop(&self) {
         self.stop.send_replace(true);
     }
@@ -609,7 +621,13 @@ async fn exchange(
     }
 }
 
-async fn open_network(local: Ipv6Addr, subnet: u8, seat: u8) -> Result<(Network, [u8; 6])> {
+async fn open_network(
+    local: Ipv6Addr,
+    subnet: u8,
+    seat: u8,
+    attempt: &mut Attempt,
+    metrics: &Metrics,
+) -> Result<(Network, [u8; 6])> {
     #[cfg(test)]
     if local.is_loopback() {
         return Network::loopback(subnet, seat).await;
@@ -617,7 +635,13 @@ async fn open_network(local: Ipv6Addr, subnet: u8, seat: u8) -> Result<(Network,
     let device: Device = crate::platform::open_device(subnet, seat).await?;
     ensure!(station(device.mac), "虚拟网卡地址无效。");
     let mac = device.mac;
-    Ok((Network::new(local, subnet, seat, device).await?, mac))
+    attempt.enter(Stage::Udp);
+    let network = Network::new(local, subnet, seat, device).await?;
+    if network.endpoint() == [0; 82] {
+        // A TCP-only room is still usable. Report the degraded path separately.
+        metrics.record(attempt.event(Code::Failed, None), None);
+    }
+    Ok((network, mac))
 }
 
 async fn run_network(shared: &Shared, net: Network) -> Result<()> {
@@ -637,9 +661,17 @@ async fn run_network(shared: &Shared, net: Network) -> Result<()> {
     .await
 }
 
-async fn create(shared: &Shared, address: Ipv6Addr, listener: TcpListener) -> Result<()> {
+async fn create(
+    shared: &Shared,
+    address: Ipv6Addr,
+    listener: TcpListener,
+    attempt: &mut Attempt,
+    metrics: Metrics,
+) -> Result<()> {
+    attempt.enter(Stage::Adapter);
     let subnet = OsRng.gen_range(1..=254);
-    let (net, mac) = open_network(address, subnet, HOST).await?;
+    let (net, mac) = open_network(address, subnet, HOST, attempt, &metrics).await?;
+    attempt.enter(Stage::Handshake);
     let (acceptor, cert) = tls::host_config()?;
     {
         let mut s = shared.lock();
@@ -649,6 +681,7 @@ async fn create(shared: &Shared, address: Ipv6Addr, listener: TcpListener) -> Re
         s.mac = mac;
         s.network = Some(net.clone());
     }
+    attempt.enter(Stage::Listen);
     let accept = async {
         let mut guests = JoinSet::new();
         loop {
@@ -663,10 +696,13 @@ async fn create(shared: &Shared, address: Ipv6Addr, listener: TcpListener) -> Re
             let acceptor = acceptor.clone();
             let cert = cert.clone();
             let shared = shared.clone();
+            let metrics = metrics.clone();
             guests.spawn(async move {
+                let mut incoming = Attempt::new(Role::Incoming, Stage::Handshake);
                 // A guest failure affects only that connection.
                 let handshake = async {
                     let (mut link, code) = tls::accept(acceptor, &cert, socket).await?;
+                    incoming.enter(Stage::Request);
                     let profile = receive(&mut link).await?;
                     let profile = std::str::from_utf8(&profile)?;
                     // Older hosts trim this whitespace before validating the nickname.
@@ -682,15 +718,27 @@ async fn create(shared: &Shared, address: Ipv6Addr, listener: TcpListener) -> Re
                     let name = normalize_nickname(profile)?;
                     Ok::<_, anyhow::Error>((link, code, name, avatar))
                 };
-                if let Ok(Ok((link, code, name, avatar))) = timeout(12 * SECOND, handshake).await {
-                    let _ = handle_guest(&shared, *remote.ip(), link, code, name, avatar).await;
+                let result = match timeout(12 * SECOND, handshake).await {
+                    Ok(Ok((link, code, name, avatar))) => {
+                        handle_guest(&shared, *remote.ip(), link, code, name, avatar, &mut incoming).await
+                    }
+                    Ok(Err(error)) => Err(error),
+                    Err(elapsed) => Err(elapsed.into()),
+                };
+                if let Err(error) = result {
+                    if metrics.enabled() {
+                        metrics.record(incoming.failure(&error), None);
+                    }
                 }
             });
         }
     };
     tokio::select! {
         result = accept => result,
-        result = run_network(shared,net) => result,
+        result = run_network(shared,net) => {
+            attempt.retag(Stage::Network);
+            result
+        },
     }
 }
 
@@ -716,7 +764,9 @@ async fn handle_guest(
     code: String,
     name: String,
     avatar: u8,
+    attempt: &mut Attempt,
 ) -> Result<()> {
+    attempt.enter(Stage::Approval);
     let (link, rx, close) = make_link();
     let (approval, decision) = oneshot::channel();
     let seat = {
@@ -725,7 +775,10 @@ async fn handle_guest(
         if s.accepting {
             let seat = (2..=CAPACITY)
                 .find(|n| !s.members.contains_key(n))
-                .context("房间已满。")?;
+                .with_context(|| {
+                    attempt.mark(Code::Full);
+                    "房间已满。"
+                })?;
             let peer = Peer {
                 id: Uuid::new_v4(),
                 seat,
@@ -756,50 +809,90 @@ async fn handle_guest(
         return timeout(12 * SECOND, send(&mut stream, &[0])).await?;
     }
     let subnet = shared.lock().subnet;
+    attempt.enter(Stage::Ack);
     let ack = timeout(90 * SECOND, async {
         send(&mut stream, &[1, subnet, seat, 4]).await?;
         receive(&mut stream).await
     })
     .await??;
     shared.lock().approve(seat, remote, &ack)?;
+    attempt.enter(Stage::Exchange);
     exchange(shared, stream, seat, rx, close).await
 }
 
-async fn join(shared: &Shared, address: Ipv6Addr, port: u16, avatar: u8) -> Result<()> {
+// TCP, handshake and sending the application share one deadline.
+async fn request_join(
+    attempt: &mut Attempt,
+    connect: impl std::future::Future<Output = Result<TcpStream>>,
+    profile: &[u8],
+    limit: Duration,
+) -> Result<(Stream, String, Ipv6Addr)> {
+    attempt.enter(Stage::Tcp);
+    timeout(limit, async {
+        let client = connect.await.context("无法联系房主。")?;
+        client.set_nodelay(true)?;
+        let SocketAddr::V6(local) = client.local_addr()? else {
+            bail!("需要 IPv6 地址。")
+        };
+        attempt.enter(Stage::Handshake);
+        let (mut stream, code) = tls::connect(client).await.context("联机握手失败。")?;
+        attempt.enter(Stage::Request);
+        send(&mut stream, profile).await?;
+        Ok((stream, code, *local.ip()))
+    })
+    .await
+    .context("连接房主超时。")?
+}
+
+async fn wait_approval(
+    attempt: &mut Attempt,
+    stream: &mut (impl AsyncRead + Unpin),
+    limit: Duration,
+) -> Result<Vec<u8>> {
+    attempt.enter(Stage::Approval);
+    timeout(limit, receive(stream)).await.context("等待房主确认超时。")?
+}
+
+async fn join(
+    shared: &Shared,
+    address: Ipv6Addr,
+    port: u16,
+    avatar: u8,
+    attempt: &mut Attempt,
+    metrics: Metrics,
+) -> Result<()> {
     let mut profile = shared.lock().nickname.clone();
     if (1..=MAX_AVATAR).contains(&avatar) {
         profile.push('\t');
         profile.push_str(&" ".repeat(usize::from(avatar)));
     }
-    let (mut stream, code, local) = timeout(12 * SECOND, async {
-        let client = crate::platform::connect(std::net::SocketAddrV6::new(address, port, 0, 0))
-            .await
-            .context("无法联系房主。")?;
-        client.set_nodelay(true)?;
-        let SocketAddr::V6(local) = client.local_addr()? else {
-            bail!("需要 IPv6 地址。")
-        };
-        let (mut stream, code) = tls::connect(client).await.context("联机握手失败。")?;
-        send(&mut stream, profile.as_bytes()).await?;
-        Ok::<_, anyhow::Error>((stream, code, *local.ip()))
-    })
-    .await
-    .context("连接房主超时。")??;
+    let connect = crate::platform::connect(std::net::SocketAddrV6::new(address, port, 0, 0));
+    let (mut stream, code, local) =
+        request_join(attempt, connect, profile.as_bytes(), 12 * SECOND).await?;
     {
         let mut s = shared.lock();
         s.phase = "waiting";
         s.code = code;
     }
-    let reply = timeout(95 * SECOND, receive(&mut stream))
-        .await
-        .context("等待房主确认超时。")??;
+    let reply = wait_approval(attempt, &mut stream, 95 * SECOND).await?;
     let (subnet, seat) = match reply.as_slice() {
-        [0] => bail!("房主已拒绝本次申请。"),
-        [2] => bail!("房主已暂停接收新申请，请稍后再试。"),
+        [0] => {
+            attempt.mark(Code::Rejected);
+            bail!("房主已拒绝本次申请。");
+        }
+        [2] => {
+            attempt.mark(Code::Paused);
+            bail!("房主已暂停接收新申请，请稍后再试。");
+        }
         &[1, subnet @ 1..=254, seat @ 2..=CAPACITY, 4] => (subnet, seat),
-        _ => bail!("房主分配的虚拟地址无效，请确认双方的联机版本。"),
+        _ => {
+            attempt.mark(Code::Invalid);
+            bail!("房主分配的虚拟地址无效，请确认双方的联机版本。");
+        }
     };
-    let (net, mac) = open_network(local, subnet, seat).await?;
+    attempt.enter(Stage::Adapter);
+    let (net, mac) = open_network(local, subnet, seat, attempt, &metrics).await?;
+    attempt.enter(Stage::Direct);
     let weak = Arc::downgrade(shared);
     let direct = DirectFiles::start(local, move |from, frame| {
         let Some(shared) = weak.upgrade() else {
@@ -817,6 +910,7 @@ async fn join(shared: &Shared, address: Ipv6Addr, port: u16, avatar: u8) -> Resu
         true
     })
     .await
+    .inspect_err(|error| metrics.record(attempt.failure(error), None))
     .ok();
     // If the listener or its rule failed, advertise only the room relay.
     let mut ack = vec![1];
@@ -825,7 +919,9 @@ async fn join(shared: &Shared, address: Ipv6Addr, port: u16, avatar: u8) -> Resu
         ack.extend_from_slice(&d.advertisement()[1..]);
     }
     ack.extend_from_slice(&net.endpoint()[16..]);
+    attempt.enter(Stage::Ack);
     send(&mut stream, &ack).await?;
+    attempt.enter(Stage::Roster);
     let roster = timeout(10 * SECOND, receive(&mut stream))
         .await
         .context("成员列表超时。")??;
@@ -843,9 +939,13 @@ async fn join(shared: &Shared, address: Ipv6Addr, port: u16, avatar: u8) -> Resu
         s.code.clear();
         s.phase = "joined";
     }
+    attempt.enter(Stage::Exchange);
     tokio::select! {
         result = exchange(shared,stream,HOST,rx,close) => result.context("与房主的连接已关闭。"),
-        result = run_network(shared,net) => result,
+        result = run_network(shared,net) => {
+            attempt.retag(Stage::Network);
+            result
+        },
     }
 }
 

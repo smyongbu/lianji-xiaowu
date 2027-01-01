@@ -42,6 +42,15 @@ pub(super) fn post(body: &[u8]) -> Option<u32> {
         if WinHttpSetTimeouts(session.0, 2500, 2500, 2500, 2500) == 0 {
             return None;
         }
+        // Keep the HTTPS hostname and certificate checks. On dual-stack hosts
+        // WinHTTP can fall back quickly to A records when the IPv6 route is broken.
+        let enabled = 1u32;
+        WinHttpSetOption(
+            session.0,
+            WINHTTP_OPTION_IPV6_FAST_FALLBACK,
+            (&enabled as *const u32).cast(),
+            4,
+        );
         let connection = Handle::new(WinHttpConnect(session.0, host, port, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
             connection.0,

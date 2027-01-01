@@ -1,5 +1,7 @@
-//! Optional cumulative session reports. Network I/O never holds the room lock.
+//! Cumulative session snapshots and individually acknowledged connection failures.
+mod diagnostics;
 use anyhow::{ensure, Context, Result};
+pub(crate) use diagnostics::{Attempt, Code, Failure, Role, Stage};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -34,6 +36,10 @@ struct Report {
     errors: BTreeMap<String, u32>,
     peak: usize,
     closed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ipv6: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure: Option<Failure>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,7 +57,7 @@ struct Active {
 }
 
 impl Active {
-    fn new(store: Store) -> Self {
+    fn new(store: Store, ipv6: bool) -> Self {
         let report = Report {
             app: "bridge-room".into(),
             version: env!("CARGO_PKG_VERSION").into(),
@@ -64,6 +70,8 @@ impl Active {
             errors: BTreeMap::new(),
             peak: 0,
             closed: false,
+            ipv6: Some(ipv6),
+            failure: None,
         };
         Self {
             store,
@@ -83,18 +91,22 @@ impl Active {
         }
     }
 
-    fn snapshot(&mut self, closed: bool) {
+    fn snapshot(&mut self, closed: bool, failure: Option<Failure>) {
         let now = Instant::now();
         self.report.duration = (now - self.start).as_secs();
         self.report.multiplayer =
             (self.played + self.connected.map(|t| now - t).unwrap_or_default()).as_secs();
         self.report.closed = closed;
+        // Progress replaces progress only. Unsent failures survive heartbeats and exits.
+        let oldest = epoch().saturating_sub(7 * 86400);
         self.store.pending.retain(|s| {
-            s.session != self.report.session
-                && s.started.saturating_add(s.duration).saturating_add(604800) >= epoch()
+            (s.failure.is_some() || s.session != self.report.session)
+                && s.started.saturating_add(s.duration) >= oldest
         });
-        self.store.pending.insert(0, self.report.clone());
-        self.store.pending.truncate(32);
+        let mut snapshot = self.report.clone();
+        snapshot.failure = failure;
+        self.store.pending.insert(0, snapshot);
+        self.store.pending.truncate(128);
     }
 }
 
@@ -103,6 +115,8 @@ struct State {
     path: Option<PathBuf>,
     active: Option<Active>,
     exiting: bool,
+    sender: Option<std::thread::Thread>,
+    sending: Arc<Mutex<()>>,
 }
 
 impl State {
@@ -133,40 +147,57 @@ impl Metrics {
         } else {
             "usage.json"
         };
-        self.start_at(base.join("BridgeRoom").join(name));
+        self.start_at(
+            base.join("BridgeRoom").join(name),
+            crate::platform::preferred().is_some(),
+        );
     }
 
-    fn start_at(&self, path: PathBuf) {
+    fn start_at(&self, path: PathBuf, ipv6: bool) {
         let mut state = self.0.lock();
         state.path = Some(path.clone());
         if let Ok(bytes) = fs::read(path) {
             if let Ok(store) = serde_json::from_slice(&bytes) {
-                state.active = Some(Active::new(store));
+                state.active = Some(Active::new(store, ipv6));
             }
         }
         if state.active.is_none() {
-            state.active = Some(Active::new(Store {
-                client: Uuid::new_v4(),
-                pending: Vec::new(),
-            }));
+            state.active = Some(Active::new(
+                Store {
+                    client: Uuid::new_v4(),
+                    pending: Vec::new(),
+                },
+                ipv6,
+            ));
             if state.save().is_err() {
                 state.active = None;
             }
         }
-        drop(state);
+        if let Some(active) = &mut state.active {
+            let missing = (active.report.ipv6 == Some(false))
+                .then(|| Attempt::new(Role::Startup, Stage::Ipv6).event(Code::NoIpv6, None));
+            active.snapshot(false, missing);
+        }
         let weak = Arc::downgrade(&self.0);
-        std::thread::spawn(move || {
+        let sender = std::thread::spawn(move || {
+            let mut heartbeat = Instant::now() + Duration::from_secs(600);
             loop {
                 let Some(shared) = weak.upgrade() else { break };
                 let metrics = Metrics(shared);
                 if metrics.0.lock().exiting {
                     break;
                 }
-                metrics.checkpoint(false);
+                if Instant::now() >= heartbeat {
+                    metrics.checkpoint(false);
+                    heartbeat = Instant::now() + Duration::from_secs(600);
+                } else {
+                    metrics.flush();
+                }
                 drop(metrics);
-                std::thread::sleep(Duration::from_secs(600));
+                std::thread::park_timeout(heartbeat.saturating_duration_since(Instant::now()));
             }
         });
+        state.sender = Some(sender.thread().clone());
     }
 
     pub fn available(&self) -> bool {
@@ -189,10 +220,13 @@ impl Metrics {
             }
             state.active = None;
         } else if state.active.is_none() {
-            state.active = Some(Active::new(Store {
-                client: Uuid::new_v4(),
-                pending: Vec::new(),
-            }));
+            state.active = Some(Active::new(
+                Store {
+                    client: Uuid::new_v4(),
+                    pending: Vec::new(),
+                },
+                crate::platform::preferred().is_some(),
+            ));
             if let Err(e) = state.save() {
                 state.active = None;
                 return Err(e);
@@ -213,9 +247,20 @@ impl Metrics {
         }
     }
 
-    pub fn error(&self, code: &'static str) {
-        if let Some(active) = &mut self.0.lock().active {
-            *active.report.errors.entry(code.into()).or_default() += 1;
+    pub(crate) fn record(&self, failure: Failure, counter: Option<&'static str>) {
+        let mut state = self.0.lock();
+        if state.exiting {
+            return;
+        }
+        let Some(active) = &mut state.active else {
+            return;
+        };
+        if let Some(counter) = counter {
+            *active.report.errors.entry(counter.into()).or_default() += 1;
+        }
+        active.snapshot(false, Some(failure));
+        if let Some(sender) = &state.sender {
+            sender.unpark();
         }
     }
 
@@ -228,11 +273,31 @@ impl Metrics {
         let Some(active) = &mut state.active else {
             return;
         };
-        active.snapshot(closed);
-        let queue = active.store.pending.clone();
-        let _ = state.save();
+        active.snapshot(closed, None);
         drop(state);
+        self.flush();
+    }
+
+    fn flush(&self) {
+        // Persist before waiting for an in-flight send, including on shutdown.
+        let state = self.0.lock();
+        let _ = state.save();
+        let sending = state.sending.clone();
+        drop(state);
+        let _guard = sending.lock();
         #[cfg(windows)]
+        self.send_pending(transport::post);
+    }
+
+    #[cfg(any(windows, test))]
+    fn send_pending(&self, post: impl Fn(&[u8]) -> Option<u32>) {
+        let (queue, path) = {
+            let state = self.0.lock();
+            let (Some(active), Some(path)) = (&state.active, &state.path) else {
+                return;
+            };
+            (active.store.pending.clone(), path.clone())
+        };
         for report in queue {
             if !self.pending(&report) {
                 continue;
@@ -240,7 +305,10 @@ impl Metrics {
             let Ok(body) = serde_json::to_vec(&report) else {
                 continue;
             };
-            match transport::post(&body) {
+            let started = Instant::now();
+            let status = post(&body);
+            diagnostics::log_delivery(&path, &report, status, started.elapsed());
+            match status {
                 Some(204 | 400 | 413) => {
                     let mut state = self.0.lock();
                     if let Some(active) = &mut state.active {
@@ -278,22 +346,75 @@ mod tests {
 
     #[test]
     fn checkpoints_replace_progress_and_ignore_solo_time() {
-        let mut a = Active::new(Store {
-            client: Uuid::new_v4(),
-            pending: vec![],
-        });
+        let mut a = Active::new(
+            Store {
+                client: Uuid::new_v4(),
+                pending: vec![],
+            },
+            true,
+        );
         a.start -= Duration::from_secs(610);
         a.players(1);
-        a.snapshot(false);
+        a.snapshot(false, None);
         assert_eq!(a.report.multiplayer, 0);
         a.players(3);
         a.connected = Some(Instant::now() - Duration::from_secs(42));
         a.players(1);
-        a.snapshot(true);
+        a.snapshot(true, None);
         assert_eq!(a.store.pending.len(), 1);
         assert_eq!(a.report.peak, 3);
         assert_eq!(a.report.multiplayer, 42);
         assert!(a.report.closed);
+    }
+
+    #[test]
+    fn offline_failures_survive_exit_and_reopen_without_sensitive_text() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("test.json");
+        let client = Uuid::new_v4();
+        let metrics = Metrics::default();
+        {
+            let mut state = metrics.0.lock();
+            state.path = Some(path.clone());
+            state.active = Some(Active::new(
+                Store {
+                    client,
+                    pending: Vec::new(),
+                },
+                false,
+            ));
+        }
+        let original = Attempt::new(Role::Join, Stage::Handshake)
+            .failure(&anyhow::anyhow!("private data: 2001:db8::1"));
+        metrics.record(original, Some("join"));
+        metrics.record(
+            Attempt::new(Role::Join, Stage::Ipv6).event(Code::NoIpv6, None),
+            Some("no_ipv6"),
+        );
+        metrics.send_pending(|_| None);
+        {
+            let mut state = metrics.0.lock();
+            state.active.as_mut().unwrap().snapshot(true, None);
+            state.save().unwrap();
+        }
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("private data") && !saved.contains("2001:db8"));
+        let store: Store = serde_json::from_str(&saved).unwrap();
+        assert_eq!(store.pending.len(), 3);
+        assert!(store.pending[0].closed);
+        assert_eq!(store.pending[2].failure, Some(original));
+        let next = Metrics::default();
+        {
+            let mut state = next.0.lock();
+            state.path = Some(path.clone());
+            state.active = Some(Active::new(store, true));
+        }
+        next.send_pending(|_| Some(204));
+        let restored: Store = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(restored.pending.is_empty());
+        let errors = fs::read_to_string(path.with_extension("error.log")).unwrap();
+        assert!(errors.contains("NoIpv6") && errors.contains("Handshake"));
+        assert!(!errors.contains("private data"));
     }
 
     #[cfg(all(windows, debug_assertions))]
@@ -303,19 +424,45 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.json");
         let metrics = Metrics::default();
-        metrics.start_at(path.clone());
+        metrics.start_at(path.clone(), false);
         assert!(metrics.enabled() && path.exists());
         metrics.players(3, true);
-        metrics.error("join");
-        std::thread::sleep(Duration::from_millis(500));
-        metrics.checkpoint(false);
+        for (stage, code, ms) in [
+            (Stage::Tcp, Code::Timeout, 12000),
+            (Stage::Handshake, Code::Failed, 245),
+            (Stage::Approval, Code::Timeout, 95000),
+        ] {
+            let mut event = Attempt::new(Role::Join, stage).event(code, None);
+            event.ms = ms;
+            metrics.record(event, Some("join"));
+        }
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while !metrics
+            .0
+            .lock()
+            .active
+            .as_ref()
+            .unwrap()
+            .store
+            .pending
+            .is_empty()
+        {
+            assert!(
+                Instant::now() < deadline,
+                "errors were not sent immediately"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
         let read = || serde_json::from_slice::<Store>(&fs::read(&path).unwrap()).unwrap();
         let first = read();
         assert!(first.pending.is_empty());
+        let log = fs::read_to_string(path.with_extension("delivery.log")).unwrap();
+        assert!(log.matches("status=204").count() >= 4, "{log}");
+        println!("IPv4 Worker client {}", &first.client.to_string()[..8]);
         metrics.finish();
         assert!(read().pending.is_empty());
         let next = Metrics::default();
-        next.start_at(path.clone());
+        next.start_at(path.clone(), true);
         assert!(next.enabled());
         assert_eq!(read().client, first.client);
         next.set(false).unwrap();

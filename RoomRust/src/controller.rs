@@ -3,6 +3,7 @@ use crate::{
     phone::Probe,
     platform,
     room::{self, Room},
+    telemetry::{Attempt, Code, Role, Stage},
 };
 use anyhow::{bail, ensure, Context, Result};
 use parking_lot::Mutex;
@@ -105,7 +106,11 @@ impl Controller {
         let generation = session.generation;
         let controller = self.clone();
         session.task = Some(tokio::spawn(async move {
+            let attempt = Attempt::new(Role::System, Stage::Maintenance);
             let result = platform::windows::maintain(remove).await;
+            if let Err(error) = &result {
+                controller.metrics().record(attempt.failure(error), None);
+            }
             let mut session = controller.0.lock();
             if session.generation != generation {
                 return;
@@ -176,15 +181,25 @@ impl Controller {
             #[cfg(windows)]
             "cleanupNetwork" => self.maintain_network(true)?,
             "create" | "join" | "testAccess" => {
+                let role = match action {
+                    "create" => Role::Host,
+                    "join" => Role::Join,
+                    _ => Role::Test,
+                };
+                let mut attempt = Attempt::new(role, Stage::Ipv6);
                 let Some(own) = platform::preferred() else {
-                    if action != "testAccess" {
-                        self.metrics().error("no_ipv6");
-                    }
+                    let counter = (role != Role::Test).then_some("no_ipv6");
+                    self.metrics().record(attempt.event(Code::NoIpv6, None), counter);
                     bail!("没有可用的公网 IPv6。");
                 };
                 let (address, port) = if action == "join" {
-                    let remote = parse_room(cmd["address"].as_str().unwrap_or_default())?;
-                    ensure!(own != remote.0, "不能加入自己的 IPv6 地址。");
+                    attempt.enter(Stage::Address);
+                    let remote = parse_room(cmd["address"].as_str().unwrap_or_default())
+                        .inspect_err(|_| self.metrics().record(attempt.event(Code::Invalid, None), None))?;
+                    if own == remote.0 {
+                        self.metrics().record(attempt.event(Code::Invalid, None), None);
+                        bail!("不能加入自己的 IPv6 地址。");
+                    }
                     remote
                 } else {
                     self.0.lock().verified.filter(|(ip, _)| *ip == own)
@@ -193,8 +208,9 @@ impl Controller {
                 let avatar = cmd["avatar"].as_u64()
                     .filter(|&index| index <= u64::from(room::MAX_AVATAR))
                     .unwrap_or(0) as u8;
-                let nickname =
-                    room::normalize_nickname(cmd["nickname"].as_str().unwrap_or_default())?;
+                attempt.enter(Stage::Profile);
+                let nickname = room::normalize_nickname(cmd["nickname"].as_str().unwrap_or_default())
+                    .inspect_err(|_| self.metrics().record(attempt.event(Code::Invalid, None), None))?;
                 let mut session = self.0.lock();
                 ensure!(session.task.is_none(), "请先结束当前联机或测试。");
                 session.clear();
@@ -205,20 +221,24 @@ impl Controller {
                 let action = action.to_owned();
                 session.task = Some(tokio::spawn(async move {
                     let result = controller
-                        .run(generation, &action, own, address, port, nickname, avatar)
+                        .run(generation, &action, own, address, port, nickname, avatar, &mut attempt)
                         .await;
                     let mut session = controller.0.lock();
                     if session.generation == generation {
                         if action != "testAccess" {
                             controller.metrics().players(0, false);
-                            if result.is_err() {
-                                let code = match (session.connected, action.as_str()) {
-                                    (true, _) => "disconnect",
-                                    (_, "create") => "create",
-                                    _ => "join",
-                                };
-                                controller.metrics().error(code);
-                            }
+                        }
+                        if let Err(error) = &result {
+                            let counter = match (session.connected, role) {
+                                (_, Role::Test) => None,
+                                (true, _) => Some("disconnect"),
+                                (_, Role::Host) => Some("create"),
+                                _ => Some("join"),
+                            };
+                            let failure = session.current.as_ref()
+                                .and_then(|(room, _)| room.failure())
+                                .unwrap_or_else(|| attempt.failure(error));
+                            controller.metrics().record(failure, counter);
                         }
                         let diagnostics = session.status["diagnostics"].take();
                         session.task = None;
@@ -266,6 +286,7 @@ impl Controller {
         port: u16,
         nickname: String,
         avatar: u8,
+        attempt: &mut Attempt,
     ) -> Result<()> {
         let testing = action == "testAccess";
         let report = |key: &str, value: &str| {
@@ -280,16 +301,21 @@ impl Controller {
             report("ipv6", "已获取");
             report("firewall", "等待系统授权");
         }
+        attempt.enter(Stage::Service);
         let lease = platform::acquire(local).await.context("无法启动网卡服务，请检查 Windows 授权")?;
         let listener = if action != "join" {
+            attempt.enter(Stage::Listen);
             let current_lease = &lease;
+            let listener_attempt = &mut *attempt;
             let listener = network::listen_with(local, port, |actual| async move {
                 report("tcpPort", &actual.to_string());
+                listener_attempt.enter(Stage::Firewall);
                 report("firewall", "正在添加");
                 if let Err(error) = current_lease.allow(local, actual, false).await {
                     report("firewall", "添加失败");
                     return Err(error.context("请检查 Windows 防火墙服务及管理员权限"));
                 }
+                listener_attempt.enter(Stage::Listen);
                 report("firewall", "添加成功");
                 Ok(())
             })
@@ -303,6 +329,7 @@ impl Controller {
         };
         if testing {
             // This diagnostic only checks local UDP binding; it never receives packets.
+            attempt.enter(Stage::Udp);
             match network::bind_udp(local, DEFAULT_PORT).await {
                 Ok(socket) => {
                     let udp_port = socket.local_addr()?.port();
@@ -312,8 +339,12 @@ impl Controller {
                     report("udp", "可绑定");
                     report("udpPort", &udp_port.to_string());
                 }
-                Err(_) => report("udp", "绑定失败"),
+                Err(error) => {
+                    self.metrics().record(attempt.failure(&error), None);
+                    report("udp", "绑定失败");
+                }
             }
+            attempt.enter(Stage::Probe);
             let probe = Probe::new(listener.context("缺少测试端口")?);
             let challenge = probe.challenge()?;
             {
@@ -324,8 +355,10 @@ impl Controller {
             }
             return probe.wait().await;
         }
+        attempt.enter(Stage::Storage);
         let files = platform::host()?.storage()?;
-        let room = room::start_bound(listener, address, port, nickname, avatar)?;
+        attempt.enter(Stage::Room);
+        let room = room::start_bound(listener, address, port, nickname, avatar, self.metrics().clone())?;
         {
             let mut session = self.0.lock();
             ensure!(session.generation == generation, "房间已结束");

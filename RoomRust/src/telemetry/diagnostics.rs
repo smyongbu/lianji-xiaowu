@@ -1,0 +1,195 @@
+//! Only fixed labels and numeric values cross the telemetry boundary.
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{ErrorKind, Write},
+    path::Path,
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Stage {
+    Ipv6,
+    Address,
+    Profile,
+    Service,
+    Listen,
+    Firewall,
+    Udp,
+    Probe,
+    Storage,
+    Room,
+    Tcp,
+    Handshake,
+    Request,
+    Approval,
+    Adapter,
+    Direct,
+    Ack,
+    Roster,
+    Exchange,
+    Network,
+    Maintenance,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Role {
+    Startup,
+    Host,
+    Join,
+    Test,
+    Incoming,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Code {
+    NoIpv6,
+    Timeout,
+    Refused,
+    Unreachable,
+    Closed,
+    Denied,
+    Busy,
+    Rejected,
+    Paused,
+    Full,
+    Invalid,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Failure {
+    pub id: Uuid,
+    pub at: u64,
+    pub role: Role,
+    pub stage: Stage,
+    pub ms: u64,
+    pub code: Code,
+    pub os: Option<i32>,
+    pub ipv6: bool,
+}
+
+// Bounded local troubleshooting logs contain only IDs, fixed codes and timing.
+pub(super) fn log_delivery(
+    path: &Path,
+    report: &super::Report,
+    status: Option<u32>,
+    elapsed: Duration,
+) {
+    let write = |suffix: &str, message: String| {
+        let file = path.with_extension(suffix);
+        if fs::metadata(&file).is_ok_and(|meta| meta.len() >= 256 * 1024) {
+            let _ = fs::rename(&file, file.with_extension("log.1"));
+        }
+        if let Ok(mut out) = fs::OpenOptions::new().create(true).append(true).open(file) {
+            let _ = writeln!(
+                out,
+                "{} version={} session={} {}",
+                super::epoch(),
+                report.version,
+                report.session,
+                message
+            );
+        }
+    };
+    if let Some(f) = report.failure {
+        write(
+            "error.log",
+            format!(
+                "event={} at={} {:?} {:?} {:?} os={:?} ipv6={} ms={}",
+                f.id, f.at, f.role, f.stage, f.code, f.os, f.ipv6, f.ms
+            ),
+        );
+    }
+    let suffix = if status == Some(204) {
+        "delivery.log"
+    } else {
+        "error.log"
+    };
+    write(
+        suffix,
+        format!(
+            "send status={} ms={} duration={} closed={}",
+            status.unwrap_or_default(),
+            elapsed.as_millis(),
+            report.duration,
+            report.closed
+        ),
+    );
+}
+
+pub(crate) struct Attempt {
+    role: Role,
+    stage: Stage,
+    since: Instant,
+    code: Option<Code>,
+}
+
+impl Attempt {
+    pub fn new(role: Role, stage: Stage) -> Self {
+        Self {
+            role,
+            stage,
+            since: Instant::now(),
+            code: None,
+        }
+    }
+
+    pub fn enter(&mut self, stage: Stage) {
+        self.stage = stage;
+        self.since = Instant::now();
+        self.code = None;
+    }
+
+    pub fn retag(&mut self, stage: Stage) {
+        self.stage = stage;
+    }
+
+    pub fn mark(&mut self, code: Code) {
+        self.code = Some(code);
+    }
+
+    pub fn failure(&self, error: &anyhow::Error) -> Failure {
+        let io = error.downcast_ref::<std::io::Error>();
+        let code = self.code.unwrap_or_else(|| {
+            if error.is::<tokio::time::error::Elapsed>() {
+                return Code::Timeout;
+            }
+            match io.map(|err| err.kind()) {
+                Some(ErrorKind::TimedOut) => Code::Timeout,
+                Some(ErrorKind::ConnectionRefused) => Code::Refused,
+                Some(ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable) => {
+                    Code::Unreachable
+                }
+                Some(ErrorKind::PermissionDenied) => Code::Denied,
+                Some(ErrorKind::AddrInUse) => Code::Busy,
+                Some(
+                    ErrorKind::ConnectionReset
+                    | ErrorKind::UnexpectedEof
+                    | ErrorKind::ConnectionAborted
+                    | ErrorKind::BrokenPipe,
+                ) => Code::Closed,
+                _ => Code::Failed,
+            }
+        });
+        self.event(code, io.and_then(|err| err.raw_os_error()))
+    }
+
+    pub fn event(&self, code: Code, os: Option<i32>) -> Failure {
+        Failure {
+            id: Uuid::new_v4(),
+            at: super::epoch(),
+            role: self.role,
+            stage: self.stage,
+            ms: self.since.elapsed().as_millis() as u64,
+            code,
+            os,
+            ipv6: code != Code::NoIpv6 && crate::platform::preferred().is_some(),
+        }
+    }
+}

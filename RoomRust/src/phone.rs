@@ -56,7 +56,10 @@ impl Probe {
         tokio::pin!(deadline);
         loop {
             tokio::select! {
-                _=&mut deadline=>anyhow::bail!("未收到手机确认。请先检查移动数据是否支持 IPv6，再检查 Windows 防火墙和路由器的 TCP {port} 入站规则。"),
+                _=&mut deadline=>return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("未收到手机确认。请先检查移动数据是否支持 IPv6，再检查 Windows 防火墙和路由器的 TCP {port} 入站规则。")
+                ).into()),
                 Some(client)=requests.join_next(),if !requests.is_empty()=>if matches!(client,Ok(Ok(Ok(true)))){return Ok(())},
                 accepted=self.listener.accept()=>{
                     let (socket,peer)=accepted?;
