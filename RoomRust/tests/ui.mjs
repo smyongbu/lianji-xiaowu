@@ -237,13 +237,11 @@ try {
       return contacts.getClientRects().length && body.scrollWidth <= body.clientWidth;
     });
     if (!diagnosisFits) fail('IPv6 diagnosis layout at ' + width);
-    await click('#setup-diagnosis summary');
     await click('#copy-isp');
     await waitUntil('navigator.clipboard.copied === document.querySelector("#isp-request").textContent');
-    await click('#setup-diagnosis summary');
     await click('[aria-controls="setup-host"]');
     await waitUntil('document.activeElement === document.querySelector("#setup-host h3") && document.querySelector(".setup-firewall img").naturalWidth > 0');
-    if (!await evaluate('document.querySelector("#setup-host details img").naturalWidth > 0 && !document.querySelector("#setup-port")')) {
+    if (!await evaluate('document.querySelector("#setup-host .setup-phone img").naturalWidth > 0 && !document.querySelector("#setup-port")')) {
       fail('Unexpected IPv6 hosting guide content');
     }
     await waitUntil(`document.querySelector('[aria-controls="setup-host"][aria-current="location"]') !== null`);
@@ -254,13 +252,11 @@ try {
       return document.activeElement === heading && delta >= 0 && delta < 32;
     });
     if (!lastChapterAligned) fail('IPv6 bookmark position at ' + width);
-    await click('#setup-host summary');
-    await waitUntil('document.querySelector("#setup-host details").open');
+    await waitUntil('document.querySelector("#setup-host .setup-phone img").getClientRects().length > 0 && !document.querySelector("#ipv6-guide details")');
     const hostFits = await runInPage(() =>
       [...document.querySelectorAll('#ipv6-guide, .setup-bookmarks, .setup-body')]
         .every(node => node.scrollWidth <= node.clientWidth));
     if (!hostFits) fail('IPv6 hosting instructions at ' + width);
-    await click('#setup-host summary');
     await runInPage(() => { document.querySelector('.setup-body').scrollTop = 0; });
     await waitUntil(`document.querySelector('[aria-controls="setup-policy"][aria-current="location"]') !== null`);
     await click('#setup-back');

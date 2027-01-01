@@ -2200,12 +2200,6 @@ for (const [index, bookmark] of setupBookmarks.entries()) {
   bookmark.onclick = () => jumpToSetupSection(index);
 }
 byId('setup-back').onclick = () => ipv6Guide.close();
-const setupDetails = setupBody.querySelectorAll('details');
-for (const details of setupDetails) {
-  details.ontoggle = () => {
-    if (details.open) details.scrollIntoView({ block: 'nearest' });
-  };
-}
 byId('copy-isp').onclick = async () => {
   const message = byId('isp-request');
   try {
@@ -2218,7 +2212,6 @@ byId('copy-isp').onclick = async () => {
 };
 
 function openIPv6Guide(failedTest = false) {
-  for (const details of setupDetails) details.open = false;
   setText('copy-isp-status', '');
   const troubleshoot = failedTest && !!state?.address;
   ipv6Guide.showModal();

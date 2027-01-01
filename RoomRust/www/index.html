@@ -710,30 +710,27 @@
           <p><b>自己买的路由器</b>打品牌客服电话</p>
           <p><b>运营商送的路由器</b>打宽带客服电话</p>
         </div>
-        <details>
-          <summary>怎么跟客服说？</summary>
-          <div class="setup-quote">
-            <p id="isp-request">我的电脑没有公网 IPv6 地址，麻烦帮我确认路由器是否开启了 IPv6，能否给设备分配公网 IPv6 地址？</p>
-            <button type="button" class="plain" id="copy-isp">复制给客服</button>
-            <span id="copy-isp-status" role="status"></span>
-          </div>
-        </details>
+        <h4>怎么跟客服说？</h4>
+        <div class="setup-quote">
+          <p id="isp-request">我的手机和电脑都没有 IPv6，我怀疑是你们的设备出了问题。麻烦帮我确认路由器是否开启了 IPv6。</p>
+          <button type="button" class="plain" id="copy-isp">复制给客服</button>
+          <span id="copy-isp-status" role="status"></span>
+        </div>
       </section>
       <section id="setup-host">
         <h3 tabindex="-1">房主怎么设置光猫？</h3>
         <p>「房主公网测试」通过就不用改。若手机确认超时，先确认移动数据支持 IPv6。</p>
-        <details>
-          <summary>没有光猫管理权限？去闲鱼找人调试</summary>
-          <p>按视频里的方法，必须先在闲鱼找提供光猫远程调试的商家，确认对方能在授权范围内协助调试 IPv6。</p>
-          <div class="setup-phone">
-            <img src="/xianyu-quote.png" width="152" height="63" alt="原视频中的闲鱼聊天截图，商家回复「一共35」">
-            <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 30～40 元。</p>
-          </div>
-          <p>视频里的「超级密码」指光猫的高级管理员密码。运营商可通过 TR-069 远程配置光猫，本地设置有时会被覆盖。</p>
-        </details>
+        <h4>没有光猫管理权限？去闲鱼找人调试</h4>
+        <p>按视频里的方法，必须先在闲鱼找提供光猫远程调试的商家，确认对方能在授权范围内协助调试 IPv6。</p>
+        <div class="setup-phone">
+          <img src="/xianyu-quote.png" width="152" height="63" alt="原视频中的闲鱼聊天截图，商家回复「一共35」">
+          <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 30～40 元。</p>
+        </div>
+        <p>视频里的「超级密码」指光猫的高级管理员密码。运营商可通过 TR-069 远程配置光猫，本地设置有时会被覆盖。</p>
         <div class="setup-firewall">
           <div>
             <h4>联通光猫示例</h4>
+            <p>以下仅以这款联通光猫为例，其他型号的菜单和开关名称可能不同。</p>
             <p>先用获授权的<b>超级账号</b>登录光猫，打开「安全」→「防火墙」。</p>
             <p>取消勾选 <b>IPv6spi</b>，点「确定」临时关闭。测试后恢复原设置。</p>
             <p>「防火墙等级（IPv4）」保持原值。</p>
