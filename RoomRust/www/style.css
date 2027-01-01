@@ -999,47 +999,9 @@ input[type=range]{min-width:0}
   width: 100%;
   background: url("/setup-comic.webp") .5% .5% / 202% 202% no-repeat;
 }
-.setup-banner {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 14px;
-  background: linear-gradient(110deg, #302769, #251d65 53%, #30219c);
-  color: #fff;
-  padding: 16px 42% 15px 21px;
-  box-shadow: inset 0 0 0 1px #ab9bfa38;
-}
-.setup-banner .setup-scene {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  width: 48%;
-  justify-content: end;
-}
-.setup-banner .setup-scene::before {
-  width: auto;
-  height: 103%;
-  mask-image: linear-gradient(90deg, transparent, #000 32%);
-}
-.setup-banner::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: 17%;
-  left: 57%;
-  width: 3px;
-  height: 3px;
-  background: #e5d5ff;
-  box-shadow: 3px 0 #c7b6ff, -3px 0 #c7b6ff, 0 3px #c7b6ff, 0 -3px #c7b6ff,
-      -27px 84px #ffcf9c, 8px 58px #a494ee, -54px -6px #9282d9, 33px 16px #a392f2;
-}
-.setup-banner h3 { font-size: 22px; }
-.setup-banner p { margin-top: 8px; color: #eeedff; text-wrap: balance; }
-.setup-banner b { color: #fff; }
-.setup-body h3 span, .setup-banner p span, .setup-phone span, .setup-list li span { white-space: nowrap; }
-.setup-banner p b { color: #74f5d8; }
+.setup-body h3 span, .setup-phone span, .setup-list li span { white-space: nowrap; }
 #setup-policy { padding: 6px 0 16px; border-bottom: 1px solid var(--line); }
-#setup-policy p { margin-top: 7px; text-wrap: pretty; }
+#setup-policy p, #setup-host > h3 + p { margin-top: 7px; text-wrap: pretty; }
 .policy-sources { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 11px; }
 .policy-sources a {
   display: inline-flex;
@@ -1164,9 +1126,7 @@ input[type=range]{min-width:0}
   border-top: none;
   border-bottom-color: var(--highlight);
 }
-#setup-host { margin-top: 28px; }
-#setup-host .setup-banner { background: linear-gradient(110deg, #30215c, #261856); padding-block: 15px 18px; }
-#setup-host .setup-scene::before { background-position: 99.5% 99.5%; height: 105%; mask-image: linear-gradient(90deg, transparent, #000 15%); }
+#setup-host { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 #setup-host > h4 { margin-top: 21px; }
 #setup-host h4 + p { margin-top: 7px; }
 .setup-phone {
@@ -1241,28 +1201,16 @@ input[type=range]{min-width:0}
   .setup-bookmarks .icon { display: none; }
 }
 @container (max-width: 590px) {
-  .setup-banner { padding-left: 15px; padding-right: 39%; }
-  .setup-banner h3 { font-size: 19px; }
-  .setup-banner p { font-size: 13px; }
   .policy-sources { gap: 4px 10px; }
   .setup-results { gap: 10px; }
   .setup-results .setup-scene { aspect-ratio: 2; }
   .setup-support p { grid-template-columns: auto; }
 }
 @container (max-width: 540px) {
-  .setup-banner::after { display: none; }
-  .setup-banner { padding-right: 37%; }
-  .setup-banner .setup-scene { width: 41%; }
-  .setup-banner .setup-scene::before { width: 100%; height: 100%; }
   .setup-pc .setup-list { font-size: 13px; }
   .setup-results h4 + p { text-wrap: balance; }
 }
 @container (max-width: 455px) {
-  .setup-banner, #setup-host .setup-banner { padding: 12px 14px 15px; }
-  .setup-banner .setup-scene { height: 92px; width: 50%; mask-image: linear-gradient(#000 63%, transparent); }
-  .setup-banner .setup-scene::before { width: auto; height: 103%; }
-  .setup-banner h3 { width: 55%; min-height: 70px; padding-top: 4px; }
-  .setup-banner p { margin-top: 5px; text-wrap: wrap; }
   .policy-sources { margin-top: 9px; }
   .setup-body h3 { font-size: 18px; }
   .setup-body h4 { font-size: 15px; }
