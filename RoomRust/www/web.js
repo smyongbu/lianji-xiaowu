@@ -197,7 +197,6 @@ function toast(message) {
 
 function setOnline(active) {
   online = active;
-  updateSetupStatus();
   if (!active) {
     roomTalk.close();
   }
@@ -2180,17 +2179,6 @@ const setupSteps = [...ipv6Guide.querySelectorAll('.setup-steps button')];
 const setupModes = [...ipv6Guide.querySelectorAll('.setup-modes button')];
 let setupStep = 0;
 
-function updateSetupStatus() {
-  if (!ipv6Guide.open) return;
-  const canCheck = online && ['idle', 'error'].includes(state.phase);
-  const hasAddress = canCheck && !!state.address;
-  const message = !online ? '本机服务连接中断，正在重试'
-    : !canCheck ? '回到联机首页后可检查本机地址'
-    : hasAddress ? '已检测到公网 IPv6 地址' : '未检测到公网 IPv6 地址';
-  byId('setup-status').classList.toggle('available', hasAddress);
-  setText('setup-status', (demoRequest ? '演示 · ' : '') + message);
-}
-
 function showSetupStep(index) {
   setupStep = index;
   for (const [i, button] of setupSteps.entries()) {
@@ -2239,7 +2227,6 @@ function openIPv6Guide(failedTest = false) {
   setText('setup-port', port ? '本次测试 TCP ' + port : '');
   byId('setup-timeout').open = troubleshoot && state.message?.startsWith('未收到手机确认');
   ipv6Guide.showModal();
-  updateSetupStatus();
   showSetupStep(troubleshoot ? setupSteps.length - 1 : 0);
 }
 for (const button of document.querySelectorAll('[aria-controls="ipv6-guide"]')) {

@@ -59,6 +59,8 @@ fn open_help_link(url: &tauri::Url) {
         url.as_str(),
         "https://www.bilibili.com/video/BV1MsUyzyEJS/"
             | "https://www.bilibili.com/video/BV1apeGzREHQ/"
+            | "https://www.miit.gov.cn/jgsj/txs/wjfb/art/2020/art_ed97eb9802da4f168acb823227663f1b.html"
+            | "https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm"
             | "https://qm.qq.com/q/Q9hFYo4u8S"
     ) {
         return;

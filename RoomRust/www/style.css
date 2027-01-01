@@ -958,29 +958,20 @@ input[type=range]{min-width:0}
   overscroll-behavior: contain;
   line-height: 1.8;
 }
-#setup-status {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  color: var(--warning);
-}
-#setup-status::before { content: ""; width: 8px; height: 8px; background: currentColor; border-radius: 50%; }
-#setup-status.available { color: var(--teal); }
-.setup-body h3 { margin: 12px 0 8px; font-weight: 700; font-size: 20px; outline: none; }
+.setup-body h3 { margin: 0 0 12px; font-weight: 700; font-size: 20px; outline: none; }
 .setup-body h4 { margin: 16px 0 0; color: var(--deep); font-size: 15px; }
 .setup-body p { font-size: 14px; line-height: 1.8; color: var(--nav-text); }
-.setup-body ol { padding-left: 1.6em; margin: 16px 0; }
-.setup-body li { margin: 10px 0; padding-left: 4px; }
-.setup-body li::marker { color: var(--deep); font-weight: bold; }
-.setup-body :is(code, kbd) {
-  font: inherit;
-  background: var(--soft);
-  padding: 1px 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  user-select: text;
+.policy-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+  font-size: 13px;
 }
+#setup-policy b { color: var(--ink); }
+#setup-policy p + p, .setup-quote + p { margin-top: 14px; }
 .setup-body details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
 .setup-body summary { color: var(--deep); }
 .setup-quote { margin-top: 16px; padding: 12px 18px; background: var(--highlight); border-radius: 12px; }

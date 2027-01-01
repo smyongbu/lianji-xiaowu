@@ -137,14 +137,12 @@ try {
   }
   await size(1200,842);
   const choose = theme => click('[data-theme-choice='+theme+']');
-  async function checkIPv6Help(selector) {
+  async function checkIPv6Help(selector, expected = 'setup-policy') {
     if (!await runInPage(sel => document.querySelector(sel).getClientRects().length > 0, selector)) {
       fail('IPv6 help is hidden at ' + selector);
     }
     await click(selector);
     await waitUntil('document.querySelector("#ipv6-guide").open');
-    const expected = selector === '#access-help' && await evaluate('document.querySelector("#setup-status").classList.contains("available")')
-      ? 'setup-test' : 'setup-computer';
     if (!await runInPage(id => document.activeElement === document.querySelector('#' + id + ' h3'), expected)) {
       fail('Wrong IPv6 guide step at ' + selector);
     }
@@ -313,7 +311,7 @@ try {
           });
           if (!correct) fail('Unexpected host timeout message at width ' + width);
         }
-        await checkIPv6Help('#access-help');
+        await checkIPv6Help('#access-help', 'setup-test');
         await waitUntil('document.querySelector("#access-dialog[open]")?.dataset.result === "failed"');
         await size(1200, 842);
         await click('#access-retry');
@@ -609,9 +607,13 @@ try {
   if (await evaluate('!!document.querySelector("dialog[open]")')) fail('IPv6 help opened automatically');
   await checkIPv6Help('#ipv6-status button');
   await click('#ipv6-status button');
-  await waitUntil('document.querySelector("#setup-status").textContent.includes("未检测到")');
+  await waitUntil('document.querySelector("#setup-policy h3") === document.activeElement');
+  const intro = await evaluate('document.querySelector("#setup-policy").innerText');
+  if (!intro.includes('2019 年') || !intro.includes('工信部') || /ipconfig|ncpa\.cpl/i.test(intro)) {
+    fail('IPv6 guide should open with the policy, without manual address checks');
+  }
   await evaluate('window.startupAddress = "240e::1"');
-  await waitUntil('document.querySelector("#setup-status").textContent.includes("已检测到")');
+  await waitUntil('document.querySelector("#ipv6-status").hidden && document.querySelector("#ipv6-guide").open');
   await click('#setup-back');
   await waitUntil('document.querySelector("#join-ipv6").hidden');
   await waitUntil('document.querySelector("#ipv6-status").hidden && !document.querySelector("#create").disabled');

@@ -684,35 +684,32 @@
       </a>
     </div>
     <nav class="setup-steps" aria-label="开通步骤">
-      <button type="button" aria-controls="setup-computer"><span aria-hidden="true">1</span><b>电脑</b></button>
+      <button type="button" aria-controls="setup-policy"><span aria-hidden="true">1</span><b>政策</b></button>
       <button type="button" aria-controls="setup-isp"><span aria-hidden="true">2</span><b>宽带</b></button>
       <button type="button" aria-controls="setup-router"><span aria-hidden="true">3</span><b>路由器</b></button>
       <button type="button" aria-controls="setup-test"><span aria-hidden="true">4</span><b>联机</b></button>
     </nav>
     <div class="setup-body">
-      <div id="setup-status" role="status"></div>
-      <section id="setup-computer">
-        <h3 tabindex="-1">检查电脑的 IPv6 设置</h3>
-        <p>房主和成员都需要公网 IPv6。已检测到地址时，可直接点「联机」。</p>
-        <ol>
-          <li>按 <kbd>Win</kbd> + <kbd>R</kbd>，输入 <code>ncpa.cpl</code>，按回车。</li>
-          <li>右键已连接的 <b>Wi-Fi</b> 或 <b>以太网</b>，打开「属性」。</li>
-          <li>勾选 <b>Internet 协议版本 6 (TCP/IPv6)</b>，点「确定」。重新连接网络，等上方状态更新。</li>
-        </ol>
-        <details>
-          <summary>为什么有 IPv6 地址却检测不到？</summary>
-          <p>在命令提示符输入 <code>ipconfig</code>，找到正在上网的网卡。如果只看到 fe80 开头的本地链接地址，或 fc、fd 开头的本地地址，还需要检查宽带和路由器。</p>
-        </details>
+      <section id="setup-policy">
+        <h3 tabindex="-1">国内宽带支持 IPv6 吗？</h3>
+        <p><b>早在 2019 年，工信部就要求运营商全面完成骨干网、城域网和接入网的 IPv6 改造</b>，为所有支持 IPv6 的在网移动终端和固定终端分配 IPv6 地址。</p>
+        <p>国家网信办在《数字中国发展报告（2020 年）》中确认，我国固定宽带和移动 LTE 网络已全面完成 IPv6 升级改造。</p>
+        <h4>为什么家里还用不上？</h4>
+        <p>运营商的网络支持 IPv6，家里的光猫和路由器也要能把地址分给电脑。先请运营商确认这条宽带的配置，再根据家里由谁拨号来设置路由器。</p>
+        <div class="policy-sources">
+          <a href="https://www.miit.gov.cn/jgsj/txs/wjfb/art/2020/art_ed97eb9802da4f168acb823227663f1b.html" target="_blank" rel="noopener noreferrer">工信部通信函〔2019〕95号</a>
+          <a href="https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm" target="_blank" rel="noopener noreferrer">国家网信办报告</a>
+        </div>
       </section>
       <section id="setup-isp" hidden>
-        <h3 tabindex="-1">确认宽带已经开通 IPv6</h3>
-        <p>光猫拨号时，把电脑接到光猫能上网的 LAN 口。如果直连有公网 IPv6，经过路由器却没有，下一步检查路由器。</p>
-        <p>路由器拨号时，保留原接线，在路由器的上网状态里查看 IPv6 地址和前缀。不清楚谁拨号或找不到地址时，联系宽带客服。</p>
+        <h3 tabindex="-1">联系宽带运营商开通 IPv6</h3>
+        <p>拨打宽带客服电话或联系在线客服，说明你想用公网 IPv6 和朋友联机。可以直接把下面这段话发给客服。</p>
         <div class="setup-quote">
           <p id="isp-request">请帮我查一下这条宽带有没有开通 IPv6。如果没有，麻烦帮我开通。请再确认是光猫还是路由器拨号，能不能给家里的设备分配公网 IPv6 地址？</p>
           <button type="button" class="plain" id="copy-isp">复制给客服</button>
           <span id="copy-isp-status" role="status"></span>
         </div>
+        <p>如果客服说已经开通，请装维师傅确认光猫是否启用了 IPv6，以及家里由哪台设备拨号。接下来按拨号方式选择设置步骤。</p>
       </section>
       <section id="setup-router" hidden>
         <h3 tabindex="-1">家里是哪台设备拨号？</h3>
