@@ -2177,21 +2177,21 @@ byId('help').addEventListener('click', () => byId('guide').showModal());
 const ipv6Guide = byId('ipv6-guide');
 const setupBody = ipv6Guide.querySelector('.setup-body');
 const setupBookmarks = [...ipv6Guide.querySelectorAll('.setup-bookmarks button')];
-const setupHeadings = setupBookmarks.map(button =>
-  byId(button.getAttribute('aria-controls')).querySelector('h3'));
+// Section offsets stay in the scroll container's coordinate system, even inside illustrated headers.
+const setupSections = setupBookmarks.map(button => byId(button.getAttribute('aria-controls')));
 
 function syncSetupBookmark() {
-  const readingLine = setupBody.scrollTop + setupHeadings[0].offsetTop + 8;
-  const current = setupHeadings.findLastIndex(heading => heading.offsetTop <= readingLine);
+  const readingLine = setupBody.scrollTop + setupSections[0].offsetTop + 8;
+  const current = setupSections.findLastIndex(section => section.offsetTop <= readingLine);
   for (const [index, bookmark] of setupBookmarks.entries()) {
     bookmark.setAttribute('aria-current', index === current ? 'location' : 'false');
   }
 }
 
 function jumpToSetupSection(index) {
-  const heading = setupHeadings[index];
-  setupBody.scrollTop = heading.offsetTop - setupHeadings[0].offsetTop;
-  heading.focus({ preventScroll: true });
+  const section = setupSections[index];
+  setupBody.scrollTop = section.offsetTop - setupSections[0].offsetTop;
+  section.querySelector('h3').focus({ preventScroll: true });
   syncSetupBookmark();
 }
 

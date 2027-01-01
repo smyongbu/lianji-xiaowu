@@ -679,63 +679,102 @@
       </button>
       <h2 id="ipv6-title">开通公网 IPv6</h2>
       <a href="https://www.bilibili.com/video/BV1apeGzREHQ/" target="_blank" rel="noopener noreferrer">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/></svg>
         看视频
       </a>
     </div>
     <nav class="setup-bookmarks" aria-label="指南目录">
-      <button type="button" aria-controls="setup-policy">政策</button>
-      <button type="button" aria-controls="setup-diagnosis">没有 IPv6</button>
-      <button type="button" aria-controls="setup-host">房主设置</button>
+      <button type="button" aria-controls="setup-policy">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 12h8m-8 4h6"/></svg>
+        政策
+      </button>
+      <button type="button" aria-controls="setup-diagnosis">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M2 8q2-2 5-2.7M11 4.6q6-.5 11 3.4M5 12q3-2.5 6-2.5M16 10q1.5.5 3 2M8 16a6 6 0 0 1 8 0"/><circle cx="12" cy="19.5" r=".9" fill="currentColor"/></svg>
+        没有 IPv6
+      </button>
+      <button type="button" aria-controls="setup-host">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z"/></svg>
+        房主设置
+      </button>
     </nav>
     <div class="setup-body" role="region" aria-label="IPv6 指南正文" tabindex="0">
       <section id="setup-policy">
-        <h3 tabindex="-1">按国家规定，宽带支持 IPv6</h3>
-        <p><b>早在 2019 年，工信部就要求运营商为所有支持 IPv6 的在网终端分配 IPv6 地址。</b></p>
-        <div class="policy-sources">
-          <a href="https://www.miit.gov.cn/jgsj/txs/wjfb/art/2020/art_ed97eb9802da4f168acb823227663f1b.html" target="_blank" rel="noopener noreferrer">工信部通信函〔2019〕95号</a>
-          <a href="https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm" target="_blank" rel="noopener noreferrer">国家网信办报告</a>
+        <div class="setup-banner">
+          <div class="setup-scene" aria-hidden="true"></div>
+          <h3 tabindex="-1">按国家规定，<span>宽带支持 <em>IPv6</em></span></h3>
+          <p>早在 <b>2019 年</b>，工信部就要求<span>运营商</span><span>为所有支持 IPv6 的在网终端</span><span>分配 IPv6 地址。</span></p>
+          <div class="policy-sources">
+            <a href="https://www.miit.gov.cn/jgsj/txs/wjfb/art/2020/art_ed97eb9802da4f168acb823227663f1b.html" target="_blank" rel="noopener noreferrer">工信部通信函〔2019〕95号<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
+            <a href="https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm" target="_blank" rel="noopener noreferrer">国家网信办报告<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
+          </div>
         </div>
       </section>
       <section id="setup-diagnosis">
-        <h3 tabindex="-1">没有 IPv6？先排查电脑问题</h3>
-        <div class="setup-phone">
-          <p>用手机测试 IPv6</p>
-          <img src="/ipv6-check.png" width="99" height="99" alt="用手机扫码打开 test-ipv6.com 测试 IPv6">
+        <div class="setup-scan">
+          <div>
+            <h3 tabindex="-1">没有 IPv6？<span>先排查电脑问题</span></h3>
+            <p>用手机测试 IPv6</p>
+          </div>
+          <img src="/ipv6-check.png" width="99" height="99" alt="用手机扫码打开 test-ipv6.com 测试 IPv6" title="手机和电脑连接同一台路由器，关闭移动数据后扫码">
         </div>
-        <h4>手机能用 IPv6，先检查 Windows 设置</h4>
-        <p>按 <b>Win + R</b>，输入 <b>ncpa.cpl</b> 后回车。右键点击当前网络连接，打开「属性」，勾选「Internet 协议版本 6 (TCP/IPv6)」，点「确定」。</p>
-        <h4>手机也没有 IPv6，或已排除电脑问题</h4>
-        <div class="setup-support">
-          <p><b>自己买的路由器</b>打品牌客服电话</p>
-          <p><b>运营商送的路由器</b>打宽带客服电话</p>
+        <div class="setup-results">
+          <div class="setup-pc">
+            <div class="setup-scene" aria-hidden="true"></div>
+            <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m7.8 12 2.8 3 5.8-6.2"/></svg>手机能用 IPv6</h4>
+            <p>先检查 Windows 设置</p>
+            <ol class="setup-list">
+              <li>按 <kbd>Win + R</kbd>，<span>输入 <b>ncpa.cpl</b> 后回车。</span></li>
+              <li>右键当前网络连接，<span>选「属性」。</span></li>
+              <li>勾选「Internet 协议版本 6 (TCP/IPv6)」，点「确定」。</li>
+            </ol>
+          </div>
+          <div class="setup-provider">
+            <div class="setup-scene" aria-hidden="true"></div>
+            <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6m0-6-6 6"/></svg>手机也没有 IPv6</h4>
+            <p>排除电脑问题后，联系对应客服</p>
+            <div class="setup-support">
+              <p><b>自己买的路由器</b>打品牌客服电话</p>
+              <p><b>运营商送的路由器</b>打宽带客服电话</p>
+            </div>
+          </div>
         </div>
-        <h4>怎么跟客服说？</h4>
-        <div class="setup-quote">
-          <p id="isp-request">我的手机和电脑都没有 IPv6，我怀疑是你们的设备出了问题。麻烦帮我确认路由器是否开启了 IPv6。</p>
-          <button type="button" class="plain" id="copy-isp">复制给客服</button>
+        <div class="setup-contact">
+          <h4>怎么跟客服说？</h4>
           <span id="copy-isp-status" role="status"></span>
+          <button type="button" id="copy-isp">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
+            复制给客服
+          </button>
+          <p id="isp-request">我的手机和电脑都没有 IPv6，我怀疑是你们的设备出了问题。麻烦帮我确认路由器是否开启了 IPv6。</p>
         </div>
       </section>
       <section id="setup-host">
-        <h3 tabindex="-1">房主怎么设置光猫？</h3>
-        <p>「房主公网测试」通过就不用改。若手机确认超时，先确认移动数据支持 IPv6。</p>
+        <div class="setup-banner">
+          <div class="setup-scene" aria-hidden="true"></div>
+          <h3 tabindex="-1"><span>房主怎么</span><span>设置光猫？</span></h3>
+          <p>「房主公网测试」通过就<b>不用改</b>。<br>若手机确认超时，先确认移动数据支持 IPv6。</p>
+        </div>
         <h4>没有光猫管理权限？去闲鱼找人调试</h4>
-        <p>按视频里的方法，必须先在闲鱼找提供光猫远程调试的商家，确认对方能在授权范围内协助调试 IPv6。</p>
+        <p>按视频里的方法，必须先在闲鱼找光猫调试商家，确认对方能在授权范围内协助设置 IPv6。</p>
         <div class="setup-phone">
           <img src="/xianyu-quote.png" width="152" height="63" alt="原视频中的闲鱼聊天截图，商家回复「一共35」">
-          <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 30～40 元。</p>
+          <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 <span>30～40 元。</span></p>
         </div>
-        <p>视频里的「超级密码」指光猫的高级管理员密码。运营商可通过 TR-069 远程配置光猫，本地设置有时会被覆盖。</p>
+        <p>「超级密码」指光猫的高级管理员密码。运营商通过 TR-069 下发配置时，可能覆盖本地设置。</p>
         <div class="setup-firewall">
-          <div>
-            <h4>联通光猫示例</h4>
-            <p>以下仅以这款联通光猫为例，其他型号的菜单和开关名称可能不同。</p>
-            <p>先用获授权的<b>超级账号</b>登录光猫，打开「安全」→「防火墙」。</p>
-            <p>取消勾选 <b>IPv6spi</b>，点「确定」临时关闭。测试后恢复原设置。</p>
-            <p>「防火墙等级（IPv4）」保持原值。</p>
+          <h4>联通光猫示例</h4>
+          <p>以下仅以这款联通光猫为例，其他型号的菜单和开关名称可能不同。</p>
+          <div class="setup-example">
+            <ol class="setup-list">
+              <li>先用获授权的<b>超级账号</b>登录光猫。</li>
+              <li>打开「安全」→「防火墙」。</li>
+              <li>取消勾选 <b>IPv6spi</b>，点「确定」临时关闭。<br>「防火墙等级（IPv4）」保持原值。</li>
+            </ol>
+            <div class="setup-shot">
+              <img src="/unicom-firewall.png" width="216" height="116" alt="联通光猫防火墙截图，IPv6spi 已取消勾选">
+            </div>
           </div>
-          <img src="/unicom-firewall.png" width="216" height="116" alt="联通光猫防火墙截图，IPv6spi 已取消勾选">
+          <p class="setup-restore"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/></svg>测试后恢复原设置。</p>
         </div>
       </section>
     </div>

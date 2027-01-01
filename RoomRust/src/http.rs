@@ -147,6 +147,10 @@ async fn asset(State(state): State<Server>, req: Request) -> Response {
             "image/png",
             include_bytes!("../www/unicom-firewall.png"),
         ),
+        "/setup-comic.webp" => (
+            "image/webp",
+            include_bytes!("../www/setup-comic.webp"),
+        ),
         "/setup.woff2" => ("font/woff2", include_bytes!("../www/setup.woff2")),
         "/favicon.ico" => ("image/x-icon", include_bytes!("../www/favicon.ico")),
         "/home-orbit.png" => ("image/png", include_bytes!("../www/home-orbit.png")),

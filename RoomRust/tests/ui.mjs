@@ -230,7 +230,17 @@ try {
       [...document.querySelectorAll('.setup-body > section')].every(section => section.getClientRects().length > 0));
     if (!sectionsVisible) fail('IPv6 guide sections must share one scrollable page');
     await click('[aria-controls="setup-diagnosis"]');
-    await waitUntil('document.querySelector("#setup-diagnosis img").naturalWidth > 0');
+    await waitUntil(`document.querySelector('#setup-diagnosis img[src="/ipv6-check.png"]').naturalWidth > 0`);
+    const illustrated = await runInPage(async () => {
+      const sheet = new Image();
+      sheet.src = '/setup-comic.webp';
+      await sheet.decode();
+      const scenes = [...document.querySelectorAll('#ipv6-guide .setup-scene')];
+      return scenes.length === 4 && scenes.every(scene =>
+        scene.clientWidth && scene.clientHeight &&
+        getComputedStyle(scene, '::before').backgroundImage.includes(sheet.src));
+    });
+    if (!illustrated) fail('Missing IPv6 guide artwork at ' + width);
     const diagnosisFits = await runInPage(() => {
       const body = document.querySelector('.setup-body');
       const contacts = document.querySelector('.setup-support');
