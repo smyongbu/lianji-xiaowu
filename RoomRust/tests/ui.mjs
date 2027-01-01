@@ -226,7 +226,10 @@ try {
     if (Math.abs(await copyTop() - beforeCopy) > 1) fail('Copy feedback shifted contacts at ' + width);
     await click('#setup-entry');
     await waitUntil('document.querySelector("#ipv6-guide").open');
-    await click('#setup-next');
+    const sectionsVisible = await runInPage(() =>
+      [...document.querySelectorAll('.setup-body > section')].every(section => section.getClientRects().length > 0));
+    if (!sectionsVisible) fail('IPv6 guide sections must share one scrollable page');
+    await click('[aria-controls="setup-diagnosis"]');
     await waitUntil('document.querySelector("#setup-diagnosis img").naturalWidth > 0');
     const diagnosisFits = await runInPage(() => {
       const body = document.querySelector('.setup-body');
@@ -238,7 +241,7 @@ try {
     await click('#copy-isp');
     await waitUntil('navigator.clipboard.copied === document.querySelector("#isp-request").textContent');
     await click('#setup-diagnosis summary');
-    await click('#setup-next');
+    await click('[aria-controls="setup-router"]');
     for (const id of ['setup-pppoe', 'setup-unknown', 'setup-modem']) {
       await click('[aria-controls="' + id + '"]');
       const fits = await runInPage(mode => {
@@ -248,7 +251,7 @@ try {
           const panel = button.getAttribute('aria-controls');
           return document.getElementById(panel).hidden === (panel !== mode) &&
             button.getAttribute('aria-pressed') === String(panel === mode);
-        }) && [page, ...page.querySelectorAll('.setup-steps, .setup-body, .setup-actions')]
+        }) && [page, ...page.querySelectorAll('.setup-bookmarks, .setup-body')]
           .every(node => node.scrollWidth <= node.clientWidth);
       }, id);
       if (!fits) fail('IPv6 router instructions at ' + width + ' mode ' + id);
@@ -256,12 +259,18 @@ try {
     await click('#setup-modem summary');
     await waitUntil('document.querySelector("#setup-modem details").open');
     await click('#setup-modem summary');
-    await click('#setup-next');
-    await waitUntil('!document.querySelector("#setup-test").hidden');
-    await click('#setup-prev');
-    await waitUntil('!document.querySelector("#setup-router").hidden');
     await click('[aria-controls="setup-test"]');
-    await click('#setup-next');
+    await waitUntil(`document.querySelector('[aria-controls="setup-test"][aria-current="location"]') !== null`);
+    const lastChapterAligned = await runInPage(() => {
+      const body = document.querySelector('.setup-body');
+      const heading = document.querySelector('#setup-test h3');
+      const delta = heading.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      return document.activeElement === heading && delta >= 0 && delta < 32;
+    });
+    if (!lastChapterAligned) fail('IPv6 bookmark position at ' + width);
+    await runInPage(() => { document.querySelector('.setup-body').scrollTop = 0; });
+    await waitUntil(`document.querySelector('[aria-controls="setup-policy"][aria-current="location"]') !== null`);
+    await click('#setup-back');
     await waitUntil('!document.querySelector("#ipv6-guide").open && document.querySelector("#guide").open');
     await runInPage(() => { delete navigator.clipboard; });
     await click('#guide [aria-label="关闭帮助"]');

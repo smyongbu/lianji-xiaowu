@@ -683,13 +683,13 @@
         看视频
       </a>
     </div>
-    <nav class="setup-steps" aria-label="开通步骤">
-      <button type="button" aria-controls="setup-policy"><span aria-hidden="true">1</span><b>政策</b></button>
-      <button type="button" aria-controls="setup-diagnosis"><span aria-hidden="true">2</span><b>排查</b></button>
-      <button type="button" aria-controls="setup-router"><span aria-hidden="true">3</span><b>路由器</b></button>
-      <button type="button" aria-controls="setup-test"><span aria-hidden="true">4</span><b>联机</b></button>
+    <nav class="setup-bookmarks" aria-label="指南目录">
+      <button type="button" aria-controls="setup-policy">政策</button>
+      <button type="button" aria-controls="setup-diagnosis">排查</button>
+      <button type="button" aria-controls="setup-router">路由器</button>
+      <button type="button" aria-controls="setup-test">联机</button>
     </nav>
-    <div class="setup-body">
+    <div class="setup-body" role="region" aria-label="IPv6 指南正文" tabindex="0">
       <section id="setup-policy">
         <h3 tabindex="-1">国内固定宽带已支持 IPv6</h3>
         <p><b>2019 年，工信部就要求运营商全面完成 IPv6 网络改造。</b></p>
@@ -699,7 +699,7 @@
           <a href="https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm" target="_blank" rel="noopener noreferrer">国家网信办报告</a>
         </div>
       </section>
-      <section id="setup-diagnosis" hidden>
+      <section id="setup-diagnosis">
         <h3 tabindex="-1">手机能用 IPv6 吗？</h3>
         <div class="setup-phone">
           <div>
@@ -725,7 +725,7 @@
           </div>
         </details>
       </section>
-      <section id="setup-router" hidden>
+      <section id="setup-router">
         <h3 tabindex="-1">家里是哪台设备拨号？</h3>
         <p>在路由器的「上网设置」里看连接方式。填了宽带账号和密码，通常就是路由器拨号。</p>
         <div class="setup-modes" role="group" aria-label="拨号设备">
@@ -756,7 +756,7 @@
           <p>在宿舍或公司使用统一网络，请联系网络管理员确认是否提供 IPv6。</p>
         </div>
       </section>
-      <section id="setup-test" hidden>
+      <section id="setup-test">
         <h3 tabindex="-1">确认朋友能连进房间</h3>
         <p>视频前 1:40 演示接线和中继。房主按下方步骤测试，保留光猫的安全设置。</p>
         <details id="setup-timeout">
@@ -768,10 +768,6 @@
         <h4>自己当房主</h4>
         <p>回到首页，点「房主公网测试」。手机关掉 Wi-Fi，使用支持 IPv6 的移动数据扫码，点「确认测试」。通过后再创建房间，邀请朋友加入。</p>
       </section>
-    </div>
-    <div class="setup-actions">
-      <button class="plain" id="setup-prev" type="button">上一步</button>
-      <button class="primary" id="setup-next" type="button">下一步</button>
     </div>
   </dialog>
 

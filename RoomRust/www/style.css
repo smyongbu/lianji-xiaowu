@@ -903,17 +903,15 @@ input[type=range]{min-width:0}
 }
 #ipv6-guide[open] {
   display: grid;
-  grid-template-areas: "bar bar" "steps body" "steps actions";
+  grid-template-areas: "bar bar" "bookmarks body";
   grid-template-columns: 158px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
 }
-.setup-bar, .setup-actions {
+.setup-bar {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px var(--gutter);
-}
-.setup-bar {
   grid-area: bar;
   border-bottom: 1px solid var(--line);
   padding-left: 18px;
@@ -921,8 +919,8 @@ input[type=range]{min-width:0}
 #setup-back { width: 34px; }
 #setup-back:hover { background: var(--soft); }
 .setup-bar a { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.setup-steps {
-  grid-area: steps;
+.setup-bookmarks {
+  grid-area: bookmarks;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -930,34 +928,30 @@ input[type=range]{min-width:0}
   background: var(--side);
   border-right: 1px solid var(--line);
 }
-.setup-steps button {
+.setup-bookmarks button {
   padding: 10px 14px;
-  gap: 12px;
   justify-content: flex-start;
   color: var(--nav-text);
   font-size: 15px;
 }
-.setup-steps b { font-weight: inherit; }
 #setup-port:not(:empty) { margin-left: 8px; display: inline-block; color: var(--ink); }
-.setup-steps span {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  font-size: 13px;
-  border: 1px solid var(--stroke);
-}
-.setup-steps button:hover { background: var(--nav-hover); }
-.setup-steps [aria-current=step] { background: var(--nav-active); color: var(--deep); font-weight: 700; }
-.setup-steps [aria-current=step] span { color: white; background: var(--purple); border-color: transparent; }
+.setup-bookmarks button:hover { background: var(--nav-hover); }
+.setup-bookmarks [aria-current=location] { background: var(--nav-active); color: var(--deep); font-weight: 700; }
 .setup-body {
   grid-area: body;
+  position: relative;
   padding: 22px var(--gutter);
   overflow: auto;
   overscroll-behavior: contain;
   line-height: 1.8;
 }
+.setup-body > section + section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+/* Keep the final bookmark aligned at the top even when its chapter is short. */
+.setup-body > section:last-child { box-sizing: content-box; min-height: 100%; }
 .setup-body h3 { margin: 0 0 12px; font-weight: 700; font-size: 20px; outline: none; }
 .setup-body h4 { margin: 16px 0 0; color: var(--deep); font-size: 15px; }
 .setup-body p { font-size: 14px; line-height: 1.8; color: var(--nav-text); }
@@ -1016,24 +1010,20 @@ input[type=range]{min-width:0}
 .setup-path > :nth-child(2) { order: 1; }
 .setup-path::after { order: 2; }
 .setup-path > :last-child { order: 3; }
-.setup-actions { grid-area: actions; border-top: 1px solid var(--line); }
-#setup-next { margin-left: auto; }
 @media (max-width: 670px) {
   #ipv6-guide[open] {
-    grid-template-areas: "bar" "steps" "body" "actions";
+    grid-template-areas: "bar" "bookmarks" "body";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
     height: 100dvh;
   }
   .setup-bar { padding: 8px 12px; gap: 6px; }
   .setup-bar h2 { font-size: 17px; }
-  .setup-steps { flex-direction: row; border: 0; padding: 6px; gap: 2px; }
-  .setup-steps button { flex: 1; padding: 6px 0; justify-content: center; font-size: 13px; gap: 4px; }
-  .setup-steps span { width: 19px; height: 19px; font-size: 11px; }
+  .setup-bookmarks { flex-direction: row; border: 0; border-bottom: 1px solid var(--line); padding: 6px; gap: 2px; }
+  .setup-bookmarks button { flex: 1; padding: 6px 0; justify-content: center; font-size: 13px; }
   .setup-modes, .setup-path { font-size: 12px; }
   .setup-body { padding-block: 14px; }
   .setup-body h3 { font-size: 18px; }
-  .setup-actions { padding-block: 8px; }
 }
 .help-videos img {
   display: block;

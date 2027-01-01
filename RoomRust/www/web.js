@@ -2175,25 +2175,30 @@ byId('copy').addEventListener('click', async () => {
 byId('help').addEventListener('click', () => byId('guide').showModal());
 
 const ipv6Guide = byId('ipv6-guide');
-const setupSteps = [...ipv6Guide.querySelectorAll('.setup-steps button')];
+const setupBody = ipv6Guide.querySelector('.setup-body');
+const setupBookmarks = [...ipv6Guide.querySelectorAll('.setup-bookmarks button')];
+const setupHeadings = setupBookmarks.map(button =>
+  byId(button.getAttribute('aria-controls')).querySelector('h3'));
 const setupModes = [...ipv6Guide.querySelectorAll('.setup-modes button')];
-let setupStep = 0;
 
-function showSetupStep(index) {
-  setupStep = index;
-  for (const [i, button] of setupSteps.entries()) {
-    button.setAttribute('aria-current', i === index ? 'step' : 'false');
-    byId(button.getAttribute('aria-controls')).hidden = i !== index;
+function syncSetupBookmark() {
+  const readingLine = setupBody.scrollTop + setupHeadings[0].offsetTop + 8;
+  const current = setupHeadings.findLastIndex(heading => heading.offsetTop <= readingLine);
+  for (const [index, bookmark] of setupBookmarks.entries()) {
+    bookmark.setAttribute('aria-current', index === current ? 'location' : 'false');
   }
-  byId('setup-prev').hidden = index === 0;
-  const next = setupSteps[index + 1];
-  setText('setup-next', next ? '下一步 · ' + next.querySelector('b').textContent : '返回');
-  ipv6Guide.querySelector('.setup-body').scrollTop = 0;
-  ipv6Guide.querySelector('section:not([hidden]) h3').focus({ preventScroll: true });
 }
 
-for (const [index, step] of setupSteps.entries()) {
-  step.onclick = () => showSetupStep(index);
+function jumpToSetupSection(index) {
+  const heading = setupHeadings[index];
+  setupBody.scrollTop = heading.offsetTop - setupHeadings[0].offsetTop;
+  heading.focus({ preventScroll: true });
+  syncSetupBookmark();
+}
+
+setupBody.addEventListener('scroll', syncSetupBookmark, { passive: true });
+for (const [index, bookmark] of setupBookmarks.entries()) {
+  bookmark.onclick = () => jumpToSetupSection(index);
 }
 for (const mode of setupModes) {
   mode.onclick = () => {
@@ -2204,11 +2209,6 @@ for (const mode of setupModes) {
   };
 }
 byId('setup-back').onclick = () => ipv6Guide.close();
-byId('setup-prev').onclick = () => showSetupStep(setupStep - 1);
-byId('setup-next').onclick = () => {
-  if (setupStep === setupSteps.length - 1) ipv6Guide.close();
-  else showSetupStep(setupStep + 1);
-};
 const supportDetails = ipv6Guide.querySelector('#setup-diagnosis details');
 supportDetails.ontoggle = () => {
   if (supportDetails.open) supportDetails.scrollIntoView({ block: 'nearest' });
@@ -2232,7 +2232,7 @@ function openIPv6Guide(failedTest = false) {
   setText('setup-port', port ? '本次测试 TCP ' + port : '');
   byId('setup-timeout').open = troubleshoot && state.message?.startsWith('未收到手机确认');
   ipv6Guide.showModal();
-  showSetupStep(troubleshoot ? setupSteps.length - 1 : 0);
+  jumpToSetupSection(troubleshoot ? setupHeadings.length - 1 : 0);
 }
 for (const button of document.querySelectorAll('[aria-controls="ipv6-guide"]')) {
   button.onclick = () => openIPv6Guide(button.id === 'access-help');
