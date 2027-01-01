@@ -1,6 +1,6 @@
 [package]
 name = "bridge-room"
-version = "0.8.6"
+version = "0.8.7"
 edition = "2021"
 default-run = "BridgeRoom"
 build = "build.rs"
