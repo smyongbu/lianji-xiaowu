@@ -1057,14 +1057,12 @@ input[type=range]{min-width:0}
   gap: 16px;
   margin-bottom: 13px;
 }
-.setup-scan p { display: flex; align-items: center; margin-top: 6px; gap: 10px; }
-.setup-scan p::after {
-  content: "";
-  flex: 1;
-  border-top: 1px dashed var(--stroke);
-}
+.setup-scan p { margin-top: 6px; }
+.setup-scan figure { margin: 0; text-align: center; }
+.setup-scan figcaption { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--deep); }
 .setup-scan img {
   display: block;
+  margin-inline: auto;
   width: 90px;
   height: 90px;
   background: white;
