@@ -1036,19 +1036,20 @@ input[type=range]{min-width:0}
 .setup-banner h3 { font-size: 22px; }
 .setup-banner p { margin-top: 8px; color: #eeedff; text-wrap: balance; }
 .setup-banner b { color: #fff; }
-.setup-banner h3 em { font-style: normal; }
 .setup-body h3 span, .setup-banner p span, .setup-phone span, .setup-list li span { white-space: nowrap; }
-.setup-banner h3 em, .setup-banner p b { color: #74f5d8; }
+.setup-banner p b { color: #74f5d8; }
+#setup-policy { padding: 6px 0 16px; border-bottom: 1px solid var(--line); }
+#setup-policy p { margin-top: 7px; text-wrap: pretty; }
 .policy-sources { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 11px; }
 .policy-sources a {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #d1c7ff;
-  font-size: 12px;
+  color: var(--deep);
+  font-size: 13px;
 }
 .policy-sources .icon { width: 13px; height: 13px; }
-.policy-sources a:hover { color: #fff; }
+.policy-sources a:hover { text-decoration: underline; }
 #setup-diagnosis { margin-top: 15px; }
 .setup-scan {
   display: grid;
