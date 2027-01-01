@@ -144,13 +144,18 @@ impl Metrics {
                 state.active = Some(Active::new(store));
             }
         }
-        let resume = state.active.is_some();
+        if state.active.is_none() {
+            state.active = Some(Active::new(Store {
+                client: Uuid::new_v4(),
+                pending: Vec::new(),
+            }));
+            if state.save().is_err() {
+                state.active = None;
+            }
+        }
         drop(state);
         let weak = Arc::downgrade(&self.0);
         std::thread::spawn(move || {
-            if !resume {
-                std::thread::sleep(Duration::from_secs(600));
-            }
             loop {
                 let Some(shared) = weak.upgrade() else { break };
                 let metrics = Metrics(shared);
@@ -299,8 +304,7 @@ mod tests {
         let path = dir.path().join("test.json");
         let metrics = Metrics::default();
         metrics.start_at(path.clone());
-        assert!(!metrics.enabled() && !path.exists());
-        metrics.set(true).unwrap();
+        assert!(metrics.enabled() && path.exists());
         metrics.players(3, true);
         metrics.error("join");
         std::thread::sleep(Duration::from_millis(500));

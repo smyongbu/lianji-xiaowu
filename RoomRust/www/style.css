@@ -867,11 +867,6 @@ input[type=range]{min-width:0}
   width: min(560px, 94%);
   padding: 18px 24px;
 }
-.usage-preference { border-top:1px solid var(--line); margin-top:14px; padding-top:12px; }
-.usage-preference label { display:flex; align-items:center; gap:8px; font-size:14px; }
-.usage-preference input { width:16px; height:16px; accent-color:var(--purple); }
-.usage-preference p { color:var(--muted); font-size:12px; line-height:1.6; margin-top:5px; }
-.usage-preference p:empty { display:none; }
 #guide form {
   display: flex;
   align-items: center;

@@ -27,7 +27,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Dev.ps1" -PauseOnE
 exit /b %ERRORLEVEL%
 :preview
 echo http://127.0.0.1:17900/#demo
-cargo run --locked --manifest-path "%MANIFEST%" -- --dev --no-browser
+cargo run --locked --manifest-path "%MANIFEST%" -- --dev --no-browser --local-usage
 goto end
 :ui
 node "%~dp0tests\ui.mjs"

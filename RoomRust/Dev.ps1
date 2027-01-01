@@ -268,7 +268,7 @@ try {
         'Build' { Invoke-DesktopBuild }
         'Preview' {
             Write-Host 'http://127.0.0.1:17900/#demo'
-            cargo run --locked -- --dev --no-browser
+            cargo run --locked -- --dev --no-browser --local-usage
         }
         'Release' {
             $target = 'x86_64-pc-windows-msvc'
