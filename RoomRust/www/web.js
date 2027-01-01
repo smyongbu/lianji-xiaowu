@@ -2221,8 +2221,6 @@ function openIPv6Guide(failedTest = false) {
   for (const details of setupDetails) details.open = false;
   setText('copy-isp-status', '');
   const troubleshoot = failedTest && !!state?.address;
-  const port = troubleshoot && state.diagnostics?.tcpPort;
-  setText('setup-port', port ? ' TCP ' + port : '本次测试的 TCP 端口');
   ipv6Guide.showModal();
   const hostIndex = setupBookmarks.findIndex(bookmark => bookmark.getAttribute('aria-controls') === 'setup-host');
   jumpToSetupSection(troubleshoot ? hostIndex : 0);

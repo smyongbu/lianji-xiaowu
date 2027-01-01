@@ -974,6 +974,8 @@ input[type=range]{min-width:0}
   gap: 16px;
 }
 .setup-phone img { flex: none; border-radius: 8px; }
+#setup-host .setup-phone { margin-top: 12px; }
+#setup-host .setup-phone img { width: min(40%, 152px); height: auto; }
 .setup-phone p { margin: 0; }
 .setup-phone b { white-space: nowrap; }
 #setup-diagnosis b { color: var(--ink); }
@@ -997,7 +999,6 @@ input[type=range]{min-width:0}
 .setup-body details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
 .setup-body summary { color: var(--deep); }
 #setup-host b { color: var(--ink); }
-#setup-host #setup-port { color: var(--deep); white-space: nowrap; }
 .setup-firewall {
   display: flex;
   align-items: center;

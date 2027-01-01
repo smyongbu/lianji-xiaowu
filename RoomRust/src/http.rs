@@ -142,6 +142,7 @@ async fn asset(State(state): State<Server>, req: Request) -> Response {
             include_bytes!("../www/style.css"),
         ),
         "/ipv6-check.png" => ("image/png", include_bytes!("../www/ipv6-check.png")),
+        "/xianyu-quote.png" => ("image/png", include_bytes!("../www/xianyu-quote.png")),
         "/unicom-firewall.png" => (
             "image/png",
             include_bytes!("../www/unicom-firewall.png"),

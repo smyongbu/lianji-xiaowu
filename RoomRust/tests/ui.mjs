@@ -146,8 +146,8 @@ try {
     if (!await runInPage(id => document.activeElement === document.querySelector('#' + id + ' h3'), expected)) {
       fail('Wrong IPv6 guide step at ' + selector);
     }
-    if (expected === 'setup-host' && !await evaluate('document.querySelector("#setup-port").textContent.trim() === "TCP 52631"')) {
-      fail('Missing test port after phone timeout');
+    if (expected === 'setup-host') {
+      await waitUntil('document.querySelector(".setup-firewall img").naturalWidth > 0');
     }
     await click('#setup-back');
     await waitUntil('!document.querySelector("#ipv6-guide").open');
@@ -243,8 +243,8 @@ try {
     await click('#setup-diagnosis summary');
     await click('[aria-controls="setup-host"]');
     await waitUntil('document.activeElement === document.querySelector("#setup-host h3") && document.querySelector(".setup-firewall img").naturalWidth > 0');
-    if (await evaluate('/[0-9]/.test(document.querySelector("#setup-port").textContent)')) {
-      fail('Unexpected port when opening the IPv6 guide from help');
+    if (!await evaluate('document.querySelector("#setup-host details img").naturalWidth > 0 && !document.querySelector("#setup-port")')) {
+      fail('Unexpected IPv6 hosting guide content');
     }
     await waitUntil(`document.querySelector('[aria-controls="setup-host"][aria-current="location"]') !== null`);
     const lastChapterAligned = await runInPage(() => {
