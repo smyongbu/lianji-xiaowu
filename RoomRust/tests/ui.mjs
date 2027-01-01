@@ -243,6 +243,14 @@ try {
     await click('#setup-diagnosis summary');
     await click('[aria-controls="setup-host"]');
     await waitUntil('document.activeElement === document.querySelector("#setup-host h3") && document.querySelector("#setup-port").hidden');
+    await waitUntil(`document.querySelector('[aria-controls="setup-host"][aria-current="location"]') !== null`);
+    const lastChapterAligned = await runInPage(() => {
+      const body = document.querySelector('.setup-body');
+      const heading = document.querySelector('.setup-body > section:last-child h3');
+      const delta = heading.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      return document.activeElement === heading && delta >= 0 && delta < 32;
+    });
+    if (!lastChapterAligned) fail('IPv6 bookmark position at ' + width);
     await click('#setup-host summary');
     await waitUntil('document.querySelector("#setup-host details").open');
     const hostFits = await runInPage(() =>
@@ -250,15 +258,6 @@ try {
         .every(node => node.scrollWidth <= node.clientWidth));
     if (!hostFits) fail('IPv6 hosting instructions at ' + width);
     await click('#setup-host summary');
-    await click('[aria-controls="setup-test"]');
-    await waitUntil(`document.querySelector('[aria-controls="setup-test"][aria-current="location"]') !== null`);
-    const lastChapterAligned = await runInPage(() => {
-      const body = document.querySelector('.setup-body');
-      const heading = document.querySelector('#setup-test h3');
-      const delta = heading.getBoundingClientRect().top - body.getBoundingClientRect().top;
-      return document.activeElement === heading && delta >= 0 && delta < 32;
-    });
-    if (!lastChapterAligned) fail('IPv6 bookmark position at ' + width);
     await runInPage(() => { document.querySelector('.setup-body').scrollTop = 0; });
     await waitUntil(`document.querySelector('[aria-controls="setup-policy"][aria-current="location"]') !== null`);
     await click('#setup-back');
