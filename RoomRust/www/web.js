@@ -2209,6 +2209,10 @@ byId('setup-next').onclick = () => {
   if (setupStep === setupSteps.length - 1) ipv6Guide.close();
   else showSetupStep(setupStep + 1);
 };
+const supportDetails = ipv6Guide.querySelector('#setup-diagnosis details');
+supportDetails.ontoggle = () => {
+  if (supportDetails.open) supportDetails.scrollIntoView({ block: 'nearest' });
+};
 byId('copy-isp').onclick = async () => {
   const message = byId('isp-request');
   try {
@@ -2221,6 +2225,7 @@ byId('copy-isp').onclick = async () => {
 };
 
 function openIPv6Guide(failedTest = false) {
+  supportDetails.open = false;
   setText('copy-isp-status', '');
   const troubleshoot = failedTest && !!state?.address;
   const port = troubleshoot && state.diagnostics?.tcpPort;

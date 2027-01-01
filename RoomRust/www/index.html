@@ -685,7 +685,7 @@
     </div>
     <nav class="setup-steps" aria-label="开通步骤">
       <button type="button" aria-controls="setup-policy"><span aria-hidden="true">1</span><b>政策</b></button>
-      <button type="button" aria-controls="setup-isp"><span aria-hidden="true">2</span><b>宽带</b></button>
+      <button type="button" aria-controls="setup-diagnosis"><span aria-hidden="true">2</span><b>排查</b></button>
       <button type="button" aria-controls="setup-router"><span aria-hidden="true">3</span><b>路由器</b></button>
       <button type="button" aria-controls="setup-test"><span aria-hidden="true">4</span><b>联机</b></button>
     </nav>
@@ -693,21 +693,37 @@
       <section id="setup-policy">
         <h3 tabindex="-1">国内固定宽带已支持 IPv6</h3>
         <p><b>2019 年，工信部就要求运营商全面完成 IPv6 网络改造。</b></p>
-        <p>如果家里还用不上，先请运营商确认宽带是否已开通 IPv6。</p>
+        <p>电脑用不了 IPv6？先用同一台路由器下的手机做个对比。</p>
         <div class="policy-sources">
           <a href="https://www.miit.gov.cn/jgsj/txs/wjfb/art/2020/art_ed97eb9802da4f168acb823227663f1b.html" target="_blank" rel="noopener noreferrer">工信部通信函〔2019〕95号</a>
           <a href="https://www.cac.gov.cn/2021-06/28/c_1626464503226700.htm" target="_blank" rel="noopener noreferrer">国家网信办报告</a>
         </div>
       </section>
-      <section id="setup-isp" hidden>
-        <h3 tabindex="-1">联系宽带运营商开通 IPv6</h3>
-        <p>拨打宽带客服电话或联系在线客服，说明你想用公网 IPv6 和朋友联机。可以直接把下面这段话发给客服。</p>
-        <div class="setup-quote">
-          <p id="isp-request">请帮我查一下这条宽带有没有开通 IPv6。如果没有，麻烦帮我开通。请再确认是光猫还是路由器拨号，能不能给家里的设备分配公网 IPv6 地址？</p>
-          <button type="button" class="plain" id="copy-isp">复制给客服</button>
-          <span id="copy-isp-status" role="status"></span>
+      <section id="setup-diagnosis" hidden>
+        <h3 tabindex="-1">手机能用 IPv6 吗？</h3>
+        <div class="setup-phone">
+          <div>
+            <p>手机连同一路由器的 Wi-Fi，<b>关掉移动数据</b>。<br>扫码或打开 <b>test-ipv6.com</b> 测试。</p>
+            <p>也可在路由器后台查看 IPv6 外网地址和前缀。</p>
+          </div>
+          <img src="/ipv6-check.png" width="99" height="99" alt="用手机扫码打开 test-ipv6.com 测试 IPv6">
         </div>
-        <p>如果客服说已经开通，请装维师傅确认光猫是否启用了 IPv6，以及家里由哪台设备拨号。接下来按拨号方式选择设置步骤。</p>
+        <h4>手机能用，电脑不能用</h4>
+        <p>打开 Windows 当前网卡的「属性」，确认已勾选「Internet 协议版本 6 (TCP/IPv6)」。</p>
+        <h4>手机也不能用</h4>
+        <p>先确认路由器已开启 IPv6。如果仍拿不到 IPv6 前缀，请运营商检查光猫和宽带。</p>
+        <div class="setup-support">
+          <p><b>自购路由器</b>打品牌客服电话</p>
+          <p><b>运营商赠送的路由器</b>打宽带客服电话</p>
+        </div>
+        <details>
+          <summary>怎么跟客服说？</summary>
+          <div class="setup-quote">
+            <p id="isp-request">我的电脑没有公网 IPv6 地址，麻烦帮我确认路由器是否开启了 IPv6，能否给设备分配公网 IPv6 地址？</p>
+            <button type="button" class="plain" id="copy-isp">复制给客服</button>
+            <span id="copy-isp-status" role="status"></span>
+          </div>
+        </details>
       </section>
       <section id="setup-router" hidden>
         <h3 tabindex="-1">家里是哪台设备拨号？</h3>
@@ -733,7 +749,7 @@
         <div id="setup-pppoe" hidden>
           <div class="setup-path"><span>桥接光猫</span><b>拨号路由器</b><span>电脑</span></div>
           <p>保留宽带拨号。在主路由器的「网络设置」里打开 IPv6，按运营商要求选择上网方式。若有「获取前缀（DHCPv6-PD）」选项，按需开启。局域网 IPv6 地址分配选「自动」。</p>
-          <p>保存后重连电脑。如果路由器有 IPv6 地址，电脑仍然没有，请让运营商核对是否下发了 IPv6 前缀。</p>
+          <p>保存后重连电脑。若路由器有 IPv6 地址却没有前缀，请运营商核对前缀下发情况。</p>
         </div>
         <div id="setup-unknown" hidden>
           <p>先保留原来的上网方式。路由器显示「自动获取 IP」时，上一级可能是光猫，也可能是另一台路由器。请宽带客服或装维师傅确认拨号设备后再选。</p>

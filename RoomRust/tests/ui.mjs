@@ -227,8 +227,17 @@ try {
     await click('#setup-entry');
     await waitUntil('document.querySelector("#ipv6-guide").open');
     await click('#setup-next');
+    await waitUntil('document.querySelector("#setup-diagnosis img").naturalWidth > 0');
+    const diagnosisFits = await runInPage(() => {
+      const body = document.querySelector('.setup-body');
+      const contacts = document.querySelector('.setup-support');
+      return contacts.getClientRects().length && body.scrollWidth <= body.clientWidth;
+    });
+    if (!diagnosisFits) fail('IPv6 diagnosis layout at ' + width);
+    await click('#setup-diagnosis summary');
     await click('#copy-isp');
     await waitUntil('navigator.clipboard.copied === document.querySelector("#isp-request").textContent');
+    await click('#setup-diagnosis summary');
     await click('#setup-next');
     for (const id of ['setup-pppoe', 'setup-unknown', 'setup-modem']) {
       await click('[aria-controls="' + id + '"]');
