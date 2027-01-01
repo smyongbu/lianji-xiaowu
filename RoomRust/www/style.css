@@ -1129,11 +1129,17 @@ input[type=range]{min-width:0}
 #setup-host { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 #setup-host > h4 { margin-top: 21px; }
 #setup-host h4 + p { margin-top: 7px; }
-.setup-xianyu-cover {
-  display: block;
-  width: min(100%, 240px);
-  height: auto;
+.setup-xianyu-covers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 240px));
+  align-items: start;
+  gap: 12px;
   margin: 9px 0 12px;
+}
+.setup-xianyu-covers img {
+  display: block;
+  width: 100%;
+  height: auto;
   border: 1px solid var(--line);
   border-radius: 9px;
 }
