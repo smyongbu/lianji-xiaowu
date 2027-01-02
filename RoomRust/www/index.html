@@ -710,7 +710,7 @@
         <div class="setup-scan">
           <div>
             <h3 tabindex="-1">没有 IPv6？<span>先排查电脑问题</span></h3>
-            <p>手机和电脑连同一台路由器，关闭手机移动数据。</p>
+            <p>手机和电脑连同一台路由器，<span>关闭手机移动数据。</span></p>
           </div>
           <figure>
             <img src="/ipv6-check.png" width="99" height="99" alt="用手机扫码打开 test-ipv6.com 测试 IPv6" title="手机和电脑连接同一台路由器，关闭移动数据后扫码">
@@ -723,14 +723,18 @@
         <div class="setup-results">
           <div class="setup-pc">
             <div class="setup-scene" aria-hidden="true"></div>
-            <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m7.8 12 2.8 3 5.8-6.2"/></svg>手机能用 IPv6</h4>
-            <p>先检查 Windows 设置</p>
+            <div class="setup-result-title">
+              <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m7.8 12 2.8 3 5.8-6.2"/></svg>手机能用 IPv6</h4>
+              <p>先检查 Windows 设置</p>
+            </div>
             <p>Windows 默认开启了 IPv6。</p>
           </div>
           <div class="setup-provider">
             <div class="setup-scene" aria-hidden="true"></div>
-            <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6m0-6-6 6"/></svg>手机也没有 IPv6</h4>
-            <p>排除电脑问题后，联系对应客服</p>
+            <div class="setup-result-title">
+              <h4><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6m0-6-6 6"/></svg>手机也没有 IPv6</h4>
+              <p>排除电脑问题后，联系对应客服</p>
+            </div>
             <div class="setup-support">
               <p><b>自己买的路由器</b>打品牌客服电话</p>
               <p><b>运营商送的路由器</b>打宽带客服电话</p>
@@ -744,22 +748,26 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
             复制给客服
           </button>
-          <p id="isp-request">我的手机和电脑都没有 IPv6，我怀疑是你们的设备出了问题。麻烦帮我确认路由器是否开启了 IPv6。</p>
+          <p id="isp-request">我的手机和电脑都没有 IPv6，我怀疑是你们的设备出了问题。<br>麻烦帮我确认路由器是否开启了 IPv6。</p>
         </div>
       </section>
       <section id="setup-host">
         <h3 tabindex="-1"><span>房主怎么</span><span>设置光猫？</span></h3>
-        <p>「房主公网测试」通过就<b>不用改</b>。若手机确认超时，先确认移动数据支持 IPv6。</p>
+        <p>「房主公网测试」通过就<b>不用改</b>。<span>若手机确认超时，先确认移动数据支持 IPv6。</span></p>
         <h4>没有光猫管理权限？去闲鱼找人调试</h4>
         <p>去闲鱼搜索<b>「光猫超级密码」</b>，看封面有<b>「禁用 TR069」</b>的选项。</p>
-        <div class="setup-xianyu-covers">
-          <img src="/xianyu-cover.jpg" width="400" height="337" alt="绿色闲鱼商品封面，左下方写有「禁用TR069」">
-          <img src="/xianyu-cover-password.jpg" width="800" height="800" alt="黑色闲鱼商品封面，写有「超级密码」「配置IPv6」「禁用TR069」">
-        </div>
-        <p>要先和老板问下价格，报价太贵就换一家。</p>
-        <div class="setup-phone">
-          <img src="/xianyu-quote.png" width="152" height="63" alt="原视频中的闲鱼聊天截图，商家回复「一共35」">
-          <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 <span>30～40 元。</span></p>
+        <div class="setup-market">
+          <div class="setup-xianyu-covers">
+            <img src="/xianyu-cover.jpg" width="400" height="337" alt="绿色闲鱼商品封面，左下方写有「禁用TR069」">
+            <img src="/xianyu-cover-password.jpg" width="800" height="800" alt="黑色闲鱼商品封面，写有「超级密码」「配置IPv6」「禁用TR069」">
+          </div>
+          <div class="setup-price">
+            <p>要先和老板问下价格，报价太贵就换一家。</p>
+            <div class="setup-phone">
+              <img src="/xianyu-quote.png" width="152" height="63" alt="原视频中的闲鱼聊天截图，商家回复「一共35」">
+              <p>视频里这家报价 <b>35 元</b>。<br>2025 年 8 月询价约 <span>30～40 元。</span></p>
+            </div>
+          </div>
         </div>
         <h4>为什么要禁用 TR-069？</h4>
         <p>运营商下发配置时，超级密码可能变动，光猫设置也可能被还原。</p>

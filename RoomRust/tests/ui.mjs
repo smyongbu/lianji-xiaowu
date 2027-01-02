@@ -235,8 +235,8 @@ try {
       const sheet = new Image();
       sheet.src = '/setup-comic.webp';
       await sheet.decode();
-      const scenes = [...document.querySelectorAll('#ipv6-guide .setup-scene')];
-      return scenes.length === 4 && scenes.every(scene =>
+      const scenes = [...document.querySelectorAll('#setup-diagnosis .setup-scene')];
+      return scenes.length === 2 && scenes.every(scene =>
         scene.clientWidth && scene.clientHeight &&
         getComputedStyle(scene, '::before').backgroundImage.includes(sheet.src));
     });
@@ -244,7 +244,12 @@ try {
     const diagnosisFits = await runInPage(() => {
       const body = document.querySelector('.setup-body');
       const contacts = document.querySelector('.setup-support');
-      return contacts.getClientRects().length && body.scrollWidth <= body.clientWidth;
+      const qr = document.querySelector('.setup-scan img').getBoundingClientRect();
+      const caption = document.querySelector('.setup-scan figcaption').getBoundingClientRect();
+      const pc = document.querySelector('.setup-pc').getBoundingClientRect();
+      const provider = document.querySelector('.setup-provider').getBoundingClientRect();
+      return contacts.getClientRects().length && body.scrollWidth <= body.clientWidth &&
+        caption.left >= qr.right && caption.top < qr.bottom && provider.top >= pc.bottom;
     });
     if (!diagnosisFits) fail('IPv6 diagnosis layout at ' + width);
     await click('#copy-isp');
@@ -263,9 +268,15 @@ try {
     });
     if (!lastChapterAligned) fail('IPv6 bookmark position at ' + width);
     await waitUntil('document.querySelector("#setup-host .setup-phone img").getClientRects().length > 0 && !document.querySelector("#ipv6-guide details")');
-    const hostFits = await runInPage(() =>
-      [...document.querySelectorAll('#ipv6-guide, .setup-bookmarks, .setup-body')]
-        .every(node => node.scrollWidth <= node.clientWidth));
+    const hostFits = await runInPage(() => {
+      const covers = [...document.querySelectorAll('.setup-xianyu-covers img')];
+      if (covers.length !== 2 || !covers.every(img => img.naturalWidth > 0)) return false;
+      const [first, second] = covers.map(img => img.getBoundingClientRect());
+      return first.right <= second.left && Math.abs(first.top - second.top) < 1 &&
+        Math.abs(first.height - second.height) < 1 &&
+        [...document.querySelectorAll('#ipv6-guide, .setup-bookmarks, .setup-body')]
+          .every(node => node.scrollWidth <= node.clientWidth);
+    });
     if (!hostFits) fail('IPv6 hosting instructions at ' + width);
     await runInPage(() => { document.querySelector('.setup-body').scrollTop = 0; });
     await waitUntil(`document.querySelector('[aria-controls="setup-policy"][aria-current="location"]') !== null`);
