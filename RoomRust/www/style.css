@@ -1021,8 +1021,16 @@ input[type=range]{min-width:0}
   margin-bottom: 13px;
 }
 .setup-scan p { margin-top: 6px; }
-.setup-scan figure { margin: 0; text-align: center; }
-.setup-scan figcaption { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--deep); }
+.setup-scan figure { display: flex; align-items: center; gap: 14px; margin: 0; }
+.setup-scan figcaption { font-size: 18px; font-weight: 700; line-height: 1.35; color: var(--ink); }
+.setup-scan figcaption span {
+  display: block;
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--deep);
+  user-select: text;
+}
 .setup-scan img {
   display: block;
   margin-inline: auto;
@@ -1221,6 +1229,7 @@ input[type=range]{min-width:0}
   .setup-support p { grid-template-columns: auto; }
 }
 @container (max-width: 540px) {
+  .setup-scan { grid-template-columns: 1fr; justify-items: start; }
   .setup-pc .setup-list { font-size: 13px; }
   .setup-results h4 + p { text-wrap: balance; }
 }
